@@ -32,13 +32,17 @@ test("the same text file twice is a duplicate", async ({ page }) => {
 
 test("a CBZ comic opens one image per page, with its first page as cover", async ({ page }) => {
   await setPrefs(page, { layout: "spread" });
-  const cbz = writeZip([{ name: "Issue/02.png", data: PNG }, { name: "Issue/01.png", data: PNG }]);
+  const cbz = writeZip([{ name: "Issue/02.png", data: PNG }, { name: "Issue/01.png", data: PNG }, { name: "Issue/03.png", data: PNG }]);
   await page.setInputFiles("input[type=file]", file("Moon Comic.cbz", cbz, "application/vnd.comicbook+zip"));
   await expect(row(page, "Moon Comic")).toContainText("CBZ");
   await expect(row(page, "Moon Comic").locator("img.cover")).toHaveCount(1);
   await row(page, "Moon Comic").click();
   await expect(bookFrame(page).locator("img")).toHaveAttribute("alt", "Page 1");
   await expect(page.locator(".reader-heading")).toContainText("Page 1");
+  // Side by side: after the lone cover, two pages share the screen
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".book-view iframe")).toHaveCount(2);
+  await expect(page.frameLocator(".book-view iframe").nth(1).locator("img")).toHaveAttribute("alt", "Page 3");
 });
 
 test("a CBZ without images is refused", async ({ page }) => {
