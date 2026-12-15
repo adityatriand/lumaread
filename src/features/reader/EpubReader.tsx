@@ -3,7 +3,7 @@ import ePub, { EpubCFI, type Contents, type NavItem, type Rendition } from "epub
 import { useEffect, useRef, useState } from "react";
 import { epubAnchor, epubTarget, quoteIn } from "../../lib/anchor";
 import { patchDoc, type HighlightColor } from "../../lib/db";
-import { LINE_HEIGHTS, THEMES, effectiveLayout, type Layout, type ReadingPrefs } from "../settings/prefs";
+import { LINE_HEIGHTS, THEMES, effectiveLayout, type Layout, type ReadingPrefs, type Theme } from "../settings/prefs";
 import { Select } from "../../components/Select";
 import { resolveHref } from "./epubHref";
 import { ReaderChrome } from "./ReaderChrome";
@@ -30,28 +30,43 @@ const PAGE_CHARS = 1600; // about one printed paperback page
 // base-uri 'self': epub.js sets each chapter's <base> to its own (same-origin) URL so relative images and styles resolve
 const BOOK_CSP = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'self'" />`;
 
+// Comic pages are images, so like PDF canvases they're tinted: sepia multiplies white paper into the page colour,
+// dark inverts with the hue kept
+const COMIC_TINT: Record<Theme, string> = { light: "", sepia: "img{mix-blend-mode:multiply}", dark: "img{filter:invert(0.9) hue-rotate(180deg)}" };
+
 // Our own per-chapter style tag rather than themes.register/select: epub.js never removes a theme's injected
 // stylesheet, so switching back to an earlier page colour left the later one winning. !important beats book CSS.
 // Body colour alone leaves chapter text black: books set their own colour on p, div and span. Those have to inherit,
 // and their paper backgrounds have to clear, or sepia and dark only tint the frame around the words.
-const pageCss = (p: ReadingPrefs) => {
+const pageCss = (p: ReadingPrefs, comic: boolean) => {
   const { background, color } = THEMES[p.theme];
-  return `html{color-scheme:light;background:${background}!important;color:${color}!important}body{background:${background}!important;color:${color}!important}body *{color:inherit!important;-webkit-text-fill-color:currentColor!important;background-color:transparent!important}`;
+  return `html{color-scheme:light;background:${background}!important;color:${color}!important}body{background:${background}!important;color:${color}!important}body *{color:inherit!important;-webkit-text-fill-color:currentColor!important;background-color:transparent!important}${comic ? COMIC_TINT[p.theme] : ""}`;
 };
 
-function paintPage(doc: Document, p: ReadingPrefs) {
+// A CBZ becomes one image per section. Side by side needs epub.js's fixed layout (reflowable spreads split one section
+// into two columns, leaving the second empty), which scales each page from its viewport meta: make that the column
+// itself, and let the image contain itself in it. Injected here so comics imported before this keep working.
+function comicHead(layout: Layout, index: number, column: { columnWidth: number; height: number }) {
+  // Scroll fills the column width, as a PDF does; epub.js otherwise caps every image to its own (narrower) box
+  if (layout === "continuous") return `<style>html .page{height:auto}html .page img{display:block;width:100%;max-width:100%!important;max-height:none!important}</style>`;
+  if (layout !== "spread") return "";
+  const side = index === 0 ? "center" : index % 2 ? "right" : "left"; // the cover stands alone, then pairs meet in the middle
+  return `<meta name="viewport" content="width=${Math.floor(column.columnWidth)}, height=${Math.floor(column.height)}"/><style>html,html body,html .page{width:100%;height:100%}html .page img{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:${side} center}</style>`;
+}
+
+function paintPage(doc: Document, p: ReadingPrefs, comic: boolean) {
   let style = doc.getElementById("lumaread-page");
   if (!style) {
     style = doc.createElement("style");
     style.id = "lumaread-page";
   }
-  style.textContent = pageCss(p);
+  style.textContent = pageCss(p, comic);
   doc.head.appendChild(style); // last in the head, so it wins over a book sheet appended after the first paint
 }
 
-function paintContents(contents: Contents, p: ReadingPrefs) {
+function paintContents(contents: Contents, p: ReadingPrefs, comic: boolean) {
   const { background, color } = THEMES[p.theme];
-  paintPage(contents.document, p);
+  paintPage(contents.document, p, comic);
   contents.css("background-color", background, true);
   contents.css("color", color, true);
   // The iframe's own canvas stays white on Android unless the frame element is painted too
@@ -61,8 +76,8 @@ function paintContents(contents: Contents, p: ReadingPrefs) {
   frame?.closest<HTMLElement>(".epub-container")?.style.setProperty("background", background);
 }
 
-function applyPrefs(rendition: Rendition, p: ReadingPrefs) {
-  for (const c of rendition.getContents() as unknown as Contents[]) paintContents(c, p);
+function applyPrefs(rendition: Rendition, p: ReadingPrefs, comic: boolean) {
+  for (const c of rendition.getContents() as unknown as Contents[]) paintContents(c, p, comic);
   rendition.themes.fontSize(`${p.fontSize}%`);
   rendition.themes.font(`"Source Serif 4 Variable", "Noto Serif", serif`);
   rendition.themes.override("line-height", String(LINE_HEIGHTS[p.lineSpacing]), true);
@@ -100,6 +115,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
   const drawnRef = useRef(new Map<string, string>()); // annotation id → cfiRange|color currently drawn
   const clickRef = useRef(onAnnotationClick);
   const layout = effectiveLayout(prefs.layout);
+  const comic = doc.source === "cbz";
   const prefsRef = useRef(prefs); // chapters loaded later read the current colours
   prefsRef.current = prefs;
   const lastCfi = useRef<string>(undefined); // where to reopen after a layout switch
@@ -117,8 +133,9 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
     bookRef.current = book;
     // Registered once the book is open so it runs after epub.js's own resource rewrite (which replaces the output)
     book.opened.then(() =>
-      book.spine.hooks.serialize.register((_: string, section: { output: string }) => {
-        section.output = section.output.replace(/<head([^>]*)>/i, `<head$1>${BOOK_CSP}`);
+      book.spine.hooks.serialize.register((_: string, section: { output: string; index: number }) => {
+        const column = (rendition as unknown as { _layout: { columnWidth: number; height: number } })._layout;
+        section.output = section.output.replace(/<head([^>]*)>/i, `<head$1>${BOOK_CSP}${comic ? comicHead(layout, section.index, column) : ""}`);
       }),
     );
     const spineHrefs = () => {
@@ -129,7 +146,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
     const chapterNames = new Map<string, string>(); // spine href → TOC label
     // allowScriptedContent only lifts the sandbox flag: WebKit (macOS app) runs no event listeners in a frame without
     // it, so selection, links and keys were dead there. The book's own scripts stay blocked by BOOK_CSP and the app CSP.
-    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], allowScriptedContent: true });
+    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], ...(comic && layout === "spread" && { layout: "pre-paginated" }), allowScriptedContent: true });
     renditionRef.current = rendition;
     // Every navigation (chapter picker, links inside the book, reopening) goes through display()
     const display = rendition.display.bind(rendition) as (target?: string | number) => Promise<void>;
@@ -142,7 +159,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
       const style = contents.document.createElement("style");
       style.textContent = FONT_FACE;
       contents.document.head.appendChild(style);
-      paintContents(contents, prefsRef.current);
+      paintContents(contents, prefsRef.current, comic);
       // Our own selection detection: epub.js's "selected" event never fires in WebKit (the macOS app's webview)
       let settle: ReturnType<typeof setTimeout>;
       const check = () => {
@@ -160,7 +177,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
         if (!(e.target as Element).closest?.("a") && contents.window.getSelection()?.isCollapsed !== false) viewRef.current?.click();
       });
     });
-    applyPrefs(rendition, prefs);
+    applyPrefs(rendition, prefs, comic);
 
     // Reflowable text has no fixed pages; epub.js "locations" cut the book every PAGE_CHARS characters, giving page
     // numbers that stay the same across window sizes, fonts and devices. Computed once per book, then stored.
@@ -262,7 +279,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
   }, [doc.id, layout]);
 
   useEffect(() => {
-    if (renditionRef.current) applyPrefs(renditionRef.current, prefs);
+    if (renditionRef.current) applyPrefs(renditionRef.current, prefs, comic);
   }, [prefs]);
 
   const spokenCfi = useRef<string>(undefined); // mark currently drawn (read aloud, find)
