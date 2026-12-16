@@ -6,6 +6,7 @@ import { deleteDoc, deleteProgress, getFile, getProgress, listDocs, listProgress
 import { EditDetailsDialog } from "./features/library/EditDetailsDialog";
 import { HomePage } from "./features/library/HomePage";
 import { BookmarksPage } from "./features/bookmarks/BookmarksPage";
+import { DownloaderPage } from "./features/downloader/DownloaderPage";
 import { Library } from "./features/library/Library";
 import { ShelvesDialog } from "./features/library/ShelvesDialog";
 import type { LibraryItem } from "./features/library/types";
@@ -174,6 +175,7 @@ export default function App() {
       {view === "stats" && <StatsPage items={items} docId={statsDocId} onDocChange={setStatsDocId} onOpen={(item) => openDoc(item)} />}
       {view === "search" && <SearchPage items={items} indexing={indexing} query={query} onQueryChange={setQuery} onOpenAt={openDoc} />}
       {view === "sync" && <SyncPage onChanged={imported} />}
+      {view === "downloader" && <DownloaderPage onImported={imported} />}
       {view === "settings" && <SettingsPage prefs={prefs} onChange={changePrefs} />}
       {shelving && (
         <ShelvesDialog

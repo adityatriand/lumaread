@@ -1,8 +1,8 @@
-import { ArrowLeftRight, Bookmark, ChartColumn, Ellipsis, House, LibraryBig, NotebookPen, Search, Settings } from "lucide-react";
+import { ArrowLeftRight, Bookmark, ChartColumn, Download, Ellipsis, House, LibraryBig, NotebookPen, Search, Settings } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo } from "./Logo";
 
-export type View = "home" | "library" | "notebook" | "bookmarks" | "stats" | "sync" | "search" | "settings";
+export type View = "home" | "library" | "notebook" | "bookmarks" | "stats" | "sync" | "downloader" | "search" | "settings";
 
 type NavItem = { view: View; label: string; Icon: typeof House };
 
@@ -13,6 +13,7 @@ const SIDEBAR: NavItem[] = [
   { view: "bookmarks", label: "Bookmarks", Icon: Bookmark },
   { view: "stats", label: "Stats", Icon: ChartColumn },
   { view: "sync", label: "Sync", Icon: ArrowLeftRight },
+  { view: "downloader", label: "Book Downloader", Icon: Download },
   { view: "settings", label: "Settings", Icon: Settings },
 ];
 // Phones get four tabs; the rest live under More

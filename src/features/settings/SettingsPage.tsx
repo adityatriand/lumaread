@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BookOpen, Info, Languages, Palette, ScanText, Shield } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Info, Languages, Palette, ScanText, Shield } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatSize } from "../../lib/format";
 import { AppThemePicker, ReadingPrefsForm } from "./ReadingPrefsForm";
@@ -24,70 +24,67 @@ const CREDITS: [string, string, string][] = [
   ["Icons", "Lucide", "ISC"],
 ];
 
-const SECTIONS = [
-  { id: "reading", label: "Reading", Icon: BookOpen },
-  { id: "appearance", label: "Appearance", Icon: Palette },
-  { id: "translation", label: "Translation", Icon: Languages },
-  { id: "files", label: "OCR & Files", Icon: ScanText },
-  { id: "privacy", label: "Privacy", Icon: Shield },
-  { id: "about", label: "About", Icon: Info },
-] as const;
-type Section = (typeof SECTIONS)[number]["id"];
+const SECTIONS = ["reading", "appearance"] as const;
+type Section = (typeof SECTIONS)[number] | "home";
 
 export function SettingsPage({ prefs, onChange }: Props) {
-  const [section, setSection] = useState<Section>("reading");
-  const current = SECTIONS.find((s) => s.id === section)!;
+  const [section, setSection] = useState<Section>("home");
 
   return (
     <div className="screen">
       <header className="page-header">
-        <h1>Settings</h1>
+        <div>
+          {section !== "home" && (
+            <button type="button" className="link" onClick={() => setSection("home")}><ChevronLeft size={16} aria-hidden="true" /> Settings</button>
+          )}
+          <h1>{section === "reading" ? "Reading" : section === "appearance" ? "Appearance" : "Settings"}</h1>
+          <p className="muted">
+            {section === "reading" && "Adjust reading behavior and options."}
+            {section === "appearance" && "Choose a theme for the app."}
+            {section === "home" && "Customize your reading experience and learn more about LumaRead."}
+          </p>
+        </div>
       </header>
-      <div className="card settings">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {SECTIONS.map(({ id, label, Icon }) => (
-            <button key={id} className="nav-item" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
-              <Icon size={16} aria-hidden="true" /> <span>{label}</span>
+
+      {section === "home" && (
+        <div className="settings-home">
+          <div className="settings-shortcuts">
+            <button type="button" className="card settings-shortcut" onClick={() => setSection("reading")}>
+              <span className="settings-icon"><BookOpen size={18} aria-hidden="true" /></span>
+              <span className="source-copy">
+                <strong>Reading</strong>
+                <span className="muted small">Adjust reading behavior and options.</span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
-          ))}
-        </nav>
-        <section className="settings-body" aria-label={current.label}>
-          {section === "reading" && (
-            <>
-              <h2>Reading preferences</h2>
-              <ReadingPrefsForm prefs={prefs} onChange={onChange} />
-            </>
-          )}
-          {section === "appearance" && (
-            <>
-              <h2>Appearance</h2>
-              <AppThemePicker prefs={prefs} onChange={onChange} />
-            </>
-          )}
-          {section === "translation" && (
-            <>
-              <h2>Translation &amp; dictionary</h2>
-              <p className="muted">
-                Select text while reading and tap Translate. Indonesian ⇄ English translation and the English and Indonesian
-                dictionaries run on this device, so lookups work offline and nothing you select is sent anywhere.
-              </p>
-            </>
-          )}
-          {section === "files" && <FilesSection />}
-          {section === "privacy" && (
-            <>
-              <h2>Privacy</h2>
-              <p className="muted">
-                Your files, highlights, reading progress and settings are stored on this device. Text recognition, dictionary
-                and translation also run on this device — nothing is uploaded. Sync only talks to devices you paired, directly over
-                your Wi-Fi and encrypted, and only while its page is open. Uninstalling the app removes your library, so export
-                your highlights and notes (or sync another device) to keep a copy.
-              </p>
-            </>
-          )}
-          {section === "about" && (
-            <>
-              <h2>About &amp; licences</h2>
+            <button type="button" className="card settings-shortcut" onClick={() => setSection("appearance")}>
+              <span className="settings-icon"><Palette size={18} aria-hidden="true" /></span>
+              <span className="source-copy">
+                <strong>Appearance</strong>
+                <span className="muted small">Choose a theme for the app.</span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <section className="card info-card">
+            <span className="settings-icon"><Languages size={18} aria-hidden="true" /></span>
+            <span className="source-copy">
+              <strong>Translation &amp; Dictionary</strong>
+              <span className="muted small">Select text while reading and tap Translate. Indonesian ⇄ English translation and both dictionaries run on this device, so lookups work offline and nothing you select is sent anywhere.</span>
+            </span>
+          </section>
+          <FilesCard />
+          <section className="card info-card">
+            <span className="settings-icon"><Shield size={18} aria-hidden="true" /></span>
+            <span className="source-copy">
+              <strong>Privacy</strong>
+              <span className="muted small">Your files, highlights, reading progress and settings stay on this device. Text recognition, dictionary and translation run here too. Sync only talks to devices you paired, over your Wi-Fi, and only while its page is open. Uninstalling the app removes your library, so export your highlights and notes to keep a copy.</span>
+            </span>
+          </section>
+          <section className="card info-card">
+            <span className="settings-icon"><Info size={18} aria-hidden="true" /></span>
+            <span className="source-copy">
+              <strong>About &amp; Licences</strong>
               <Updates />
               <dl className="credits">
                 {CREDITS.map(([what, who, licence]) => (
@@ -97,10 +94,23 @@ export function SettingsPage({ prefs, onChange }: Props) {
                   </div>
                 ))}
               </dl>
-            </>
-          )}
+            </span>
+          </section>
+        </div>
+      )}
+
+      {section === "reading" && (
+        <section className="card settings-detail">
+          <h2>Reading preferences</h2>
+          <ReadingPrefsForm prefs={prefs} onChange={onChange} />
         </section>
-      </div>
+      )}
+      {section === "appearance" && (
+        <section className="card settings-detail">
+          <h2>Theme</h2>
+          <AppThemePicker prefs={prefs} onChange={onChange} />
+        </section>
+      )}
     </div>
   );
 }
@@ -174,19 +184,19 @@ function Updates() {
   );
 }
 
-function FilesSection() {
+function FilesCard() {
   const [usage, setUsage] = useState<string>();
   useEffect(() => {
     navigator.storage?.estimate?.().then(({ usage: used = 0 }) => setUsage(formatSize(used)), () => undefined);
   }, []);
   return (
-    <>
-      <h2>OCR &amp; files</h2>
-      <p className="muted">
-        Scanned PDFs are recognised automatically, Indonesian and English, as you read — use “Recognize all pages” in the reader
-        to make a whole book searchable. Supported files: EPUB and PDF up to 200 MB.
-      </p>
-      {usage && <p>Library storage on this device: <strong>{usage}</strong></p>}
-    </>
+    <section className="card info-card">
+      <span className="settings-icon"><ScanText size={18} aria-hidden="true" /></span>
+      <span className="source-copy">
+        <strong>OCR &amp; Files</strong>
+        <span className="muted small">Scanned PDFs are recognised automatically, Indonesian and English, as you read. Use “Recognize all pages” in the reader to make a whole book searchable. EPUB and PDF up to 200 MB.</span>
+      </span>
+      {usage && <span className="storage-chip">Library storage on this device: {usage}</span>}
+    </section>
   );
 }

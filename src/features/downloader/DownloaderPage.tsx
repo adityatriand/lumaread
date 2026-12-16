@@ -1,0 +1,442 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { ChevronRight, Download, Folder, Landmark } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { patchDoc } from "../../lib/db";
+import { formatSize, timeAgo } from "../../lib/format";
+import { catalogLink, searchCatalog, searchCustom, type CatalogHit, type CatalogId } from "./catalog";
+import { downloadBook } from "./downloadBook";
+
+const FOLDER_KEY = "lumaread-download-folder";
+const OPTS_KEY = "lumaread-download-options";
+const CUSTOM_KEY = "lumaread-custom-sources";
+const HISTORY_KEY = "lumaread-download-history";
+
+const SOURCES: { id: CatalogId; name: string; blurb: string; mark: ReactNode }[] = [
+  { id: "gutenberg", name: "Project Gutenberg", blurb: "Free ebooks from Project Gutenberg.", mark: "PG" },
+  { id: "archive", name: "Internet Archive", blurb: "Free books and texts you can download.", mark: <Landmark size={18} aria-hidden="true" /> },
+  { id: "comics", name: "Comics", blurb: "Free CBZ and CBR comics from the Internet Archive.", mark: "C" },
+];
+
+interface DownloadRecord { id: string; title: string; author: string; cover: string; at: number; ok: boolean; error?: string }
+
+function loadHistory(): DownloadRecord[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as DownloadRecord[];
+    return Array.isArray(list) ? list.filter((item) => item?.id && item.title && typeof item.at === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+interface CustomSource { id: string; name: string; host: string; search?: string }
+
+function loadCustom(): CustomSource[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? "[]") as CustomSource[];
+    return Array.isArray(list) ? list.filter((s) => s?.id && s.name && s.host) : [];
+  } catch {
+    return [];
+  }
+}
+
+function hostOf(raw: string) {
+  const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Use an http or https link.");
+  return url.hostname.replace(/^www\./, "");
+}
+
+function BookCover({ title, cover, large = true }: { title: string; cover?: string; large?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const className = large ? "cover large" : "cover";
+  if (!cover || failed) return <span className={`${className} placeholder epub`} aria-hidden="true">{title.slice(0, 1)}</span>;
+  return <img className={className} src={cover} alt="" onError={() => setFailed(true)} />;
+}
+
+function HitRow({ hit, busy, onDownload }: { hit: CatalogHit; busy?: string; onDownload: (hit: CatalogHit) => void }) {
+  return (
+    <li className="hit-row">
+      <BookCover title={hit.title} cover={hit.cover} />
+      <span>
+        <strong>{hit.title}</strong>
+        {hit.author && <span className="muted small">{hit.author}</span>}
+        {hit.blurb && <span className="muted small hit-blurb">{hit.blurb}</span>}
+      </span>
+      <button type="button" className="button primary" disabled={!!busy} onClick={() => onDownload(hit)}>
+        {busy === hit.id ? "Downloading…" : "Download"}
+      </button>
+    </li>
+  );
+}
+
+interface Opts { metadata: boolean; notify: boolean }
+
+function loadOpts(): Opts {
+  try {
+    return { metadata: true, notify: true, ...JSON.parse(localStorage.getItem(OPTS_KEY) ?? "{}") };
+  } catch {
+    return { metadata: true, notify: true };
+  }
+}
+
+function failText(e: unknown) {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message;
+  return "Couldn't download that link.";
+}
+
+function notifyReady(title: string) {
+  if (typeof Notification === "undefined") return;
+  const show = () => {
+    try {
+      new Notification("Download complete", { body: `${title} is ready to read offline.` });
+    } catch {
+      // The in-app line is the fallback when the webview has no notifications.
+    }
+  };
+  if (Notification.permission === "granted") show();
+  else if (Notification.permission === "default") void Notification.requestPermission().then((p) => p === "granted" && show());
+}
+
+export function DownloaderPage({ onImported }: { onImported: () => void }) {
+  const [folder, setFolder] = useState("");
+  const [opts, setOpts] = useState(loadOpts);
+  const [source, setSource] = useState<string>();
+  const [customs, setCustoms] = useState(loadCustom);
+  const [customName, setCustomName] = useState("");
+  const [customUrl, setCustomUrl] = useState("");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<CatalogHit[]>([]);
+  const [history, setHistory] = useState(loadHistory);
+  const [toast, setToast] = useState<{ ok: boolean; text: string }>();
+  const [progress, setProgress] = useState<{ received: number; total?: number }>();
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState<string>();
+  const [message, setMessage] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    const saved = localStorage.getItem(FOLDER_KEY);
+    if (saved) {
+      setFolder(saved);
+      return;
+    }
+    invoke<string>("download_folder").then(
+      (path) => {
+        setFolder(path);
+        localStorage.setItem(FOLDER_KEY, path);
+      },
+      () => setFolder(""),
+    );
+  }, []);
+
+  function storeOpts(next: Opts) {
+    setOpts(next);
+    localStorage.setItem(OPTS_KEY, JSON.stringify(next));
+  }
+
+  async function changeFolder() {
+    const picked = await open({ directory: true, title: "Download location" });
+    if (typeof picked !== "string") return;
+    setFolder(picked);
+    localStorage.setItem(FOLDER_KEY, picked);
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(undefined), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  function remember(entry: Omit<DownloadRecord, "id" | "at">) {
+    setHistory((prev) => {
+      const next = [{ ...entry, id: crypto.randomUUID(), at: Date.now() }, ...prev].slice(0, 40);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function save(link: string, hit?: CatalogHit) {
+    setBusy(hit?.id ?? "link");
+    setError(undefined);
+    setMessage(undefined);
+    setProgress(undefined);
+    let unlisten: (() => void) | undefined;
+    const fallback = hit?.title || "This download";
+    try {
+      unlisten = await listen<{ received: number; total?: number }>("download-progress", (event) => setProgress(event.payload));
+      const doc = await downloadBook(link, folder || undefined);
+      if (!opts.metadata) {
+        const title = hit?.title || doc.fileName?.replace(/\.[^.]+$/, "") || doc.title;
+        await patchDoc(doc.id, { title, author: hit?.author ?? "", cover: undefined, editedAt: Date.now() });
+      }
+      const title = opts.metadata ? doc.title : hit?.title || doc.title;
+      remember({ title, author: hit?.author || doc.author || "", cover: opts.metadata ? hit?.cover || doc.cover || "" : hit?.cover || "", ok: true });
+      setToast({ ok: true, text: `“${title}” is in your library.` });
+      if (opts.notify) notifyReady(title);
+      setMessage(`“${title}” is in your library and saved to the download folder.`);
+      if (!hit) setUrl("");
+      onImported();
+    } catch (err) {
+      const text = failText(err);
+      setError(text);
+      setToast({ ok: false, text });
+      remember({ title: fallback, author: hit?.author || "", cover: hit?.cover || "", ok: false, error: text });
+    } finally {
+      unlisten?.();
+      setProgress(undefined);
+      setBusy(undefined);
+    }
+  }
+
+  async function downloadHit(hit: CatalogHit) {
+    if (busy) return;
+    if (!custom && !SOURCES.some((s) => s.id === source)) return;
+    setBusy(hit.id);
+    setError(undefined);
+    try {
+      const link = custom ? hit.id : await catalogLink(source as CatalogId, hit.id);
+      await save(link, hit);
+    } catch (err) {
+      const text = failText(err);
+      setError(text);
+      setToast({ ok: false, text });
+      remember({ title: hit.title, author: hit.author, cover: hit.cover, ok: false, error: text });
+      setBusy(undefined);
+    }
+  }
+
+  async function search(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const builtIn = SOURCES.some((s) => s.id === source);
+    if (!custom?.search && !builtIn) return;
+    setBusy("search");
+    setError(undefined);
+    setHits([]);
+    try {
+      const list = custom?.search ? await searchCustom(custom.search, query) : await searchCatalog(source as CatalogId, query);
+      setHits(list);
+      if (!list.length) setError(custom ? "No books matched. The search link should return a JSON list of { title, url }." : source === "comics" ? "No free comic matched." : "No free EPUB or PDF matched.");
+    } catch (err) {
+      setError(failText(err));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  function addSource(e: FormEvent) {
+    e.preventDefault();
+    const name = customName.trim();
+    const search = customUrl.trim();
+    if (!name) return;
+    if (!search.includes("{query}")) {
+      setError("Put {query} in the search link where the words should go.");
+      return;
+    }
+    let host: string;
+    try {
+      host = hostOf(search.replaceAll("{query}", "q"));
+    } catch {
+      setError("Paste an http or https search link.");
+      return;
+    }
+    if (customs.some((s) => s.search === search)) {
+      setError("That search link is already added.");
+      return;
+    }
+    const next = [...customs, { id: crypto.randomUUID(), name, host, search }];
+    setCustoms(next);
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(next));
+    setCustomName("");
+    setCustomUrl("");
+    setError(undefined);
+  }
+
+  function removeSource(id: string) {
+    const next = customs.filter((s) => s.id !== id);
+    setCustoms(next);
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(next));
+    if (source === id) setSource(undefined);
+  }
+
+  async function pasteLink(e: FormEvent) {
+    e.preventDefault();
+    const link = url.trim();
+    if (!link || busy) return;
+    await save(link);
+  }
+
+  const catalog = SOURCES.find((s) => s.id === source);
+  const custom = customs.find((s) => s.id === source);
+  const downloading = !!busy && busy !== "search";
+  const pct = progress?.total ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : undefined;
+
+  return (
+    <div className="screen">
+      <header className="page-header">
+        <div>
+          <h1>Book Downloader</h1>
+          <p className="muted">Free books and comics, saved on this device and ready to read offline.</p>
+        </div>
+      </header>
+      {downloading && (
+        <div className="progress-detail">
+          <div className="progress" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <span className={pct == null ? "indeterminate" : undefined} style={pct == null ? undefined : { width: `${pct}%` }} />
+          </div>
+          <span className="muted small">{progress?.total ? `${formatSize(progress.received)} of ${formatSize(progress.total)}` : progress ? formatSize(progress.received) : "Starting…"}</span>
+        </div>
+      )}
+
+      <h2 className="section-label">Default Download Location</h2>
+      <section className="card download-location">
+        <div className="location-row">
+          <div className="location-path">
+            <Folder size={16} aria-hidden="true" />
+            <span>{folder || "Library on this device"}</span>
+          </div>
+          <button type="button" className="button" onClick={changeFolder}>Change…</button>
+        </div>
+        <form className="download-form" onSubmit={pasteLink}>
+          <label className="field">
+            <span className="muted small">Or paste a link</span>
+            <input className="text-input" type="url" inputMode="url" placeholder="https://…" value={url} disabled={!!busy} onChange={(e) => setUrl(e.currentTarget.value)} />
+          </label>
+          <button className="button primary" type="submit" disabled={!!busy || !url.trim()}>
+            <Download size={16} aria-hidden="true" />
+            {busy === "link" ? "Downloading…" : "Download"}
+          </button>
+        </form>
+      </section>
+
+      <h2 className="section-label">{catalog?.name ?? custom?.name ?? "Supported Sources"}</h2>
+      <section className="card">
+        {catalog ? (
+          <>
+            <button type="button" className="link" onClick={() => (setSource(undefined), setHits([]), setError(undefined))}>Back</button>
+            <form className="download-form" onSubmit={search}>
+              <label className="field">
+                <span className="muted small">Title or author</span>
+                <input className="text-input" value={query} disabled={!!busy} onChange={(e) => setQuery(e.currentTarget.value)} />
+              </label>
+              <button className="button primary" type="submit" disabled={!!busy || !query.trim()}>{busy === "search" ? "Searching…" : "Search"}</button>
+            </form>
+            <ul className="hit-list">
+              {hits.map((hit) => (
+                <HitRow key={hit.id} hit={hit} busy={busy} onDownload={downloadHit} />
+              ))}
+            </ul>
+          </>
+        ) : custom ? (
+          <>
+            <button type="button" className="link" onClick={() => (setSource(undefined), setHits([]), setError(undefined))}>Back</button>
+            {custom.search ? (
+              <>
+                <p className="muted small">Type a title or author. Your words replace {"{query}"} in this source’s search link.</p>
+                <form className="download-form" onSubmit={search}>
+                  <label className="field">
+                    <span className="muted small">Title or author</span>
+                    <input className="text-input" value={query} disabled={!!busy} onChange={(e) => setQuery(e.currentTarget.value)} />
+                  </label>
+                  <button className="button primary" type="submit" disabled={!!busy || !query.trim()}>{busy === "search" ? "Searching…" : "Search"}</button>
+                </form>
+                <ul className="hit-list">
+                  {hits.map((hit) => (
+                    <HitRow key={hit.id} hit={hit} busy={busy} onDownload={downloadHit} />
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="muted">This source has no search link. Remove it and add it again with {"{query}"} in the link.</p>
+            )}
+          </>
+        ) : (
+          <div className="source-list">
+            {SOURCES.map((s) => (
+              <button key={s.id} type="button" className="source-row" onClick={() => (setSource(s.id), setQuery(""), setHits([]), setError(undefined), setMessage(undefined))}>
+                <span className={`source-mark source-mark-${s.id}`}>{s.mark}</span>
+                <span className="source-copy">
+                  <strong>{s.name}</strong>
+                  <span className="muted small">{s.blurb}</span>
+                </span>
+                <span className="source-status">Available <ChevronRight size={14} aria-hidden="true" /></span>
+              </button>
+            ))}
+            {customs.map((s) => (
+              <div key={s.id} className="source-row">
+                <button type="button" className="source-open" onClick={() => (setSource(s.id), setError(undefined), setMessage(undefined))}>
+                  <span className="source-mark source-mark-custom">{s.name.slice(0, 1).toUpperCase()}</span>
+                  <span className="source-copy">
+                    <strong>{s.name}</strong>
+                    <span className="muted small">{s.search ?? s.host}</span>
+                  </span>
+                  <span className="source-status">Custom <ChevronRight size={14} aria-hidden="true" /></span>
+                </button>
+                <button type="button" className="link" onClick={() => removeSource(s.id)}>Remove</button>
+              </div>
+            ))}
+            <form className="download-form" onSubmit={addSource}>
+              <label className="field">
+                <span className="muted small">Add a source</span>
+                <input className="text-input" placeholder="Name" value={customName} onChange={(e) => setCustomName(e.currentTarget.value)} />
+              </label>
+              <label className="field">
+                <span className="muted small">Search link</span>
+                <input className="text-input" type="text" inputMode="url" placeholder="https://example.com/search?q={query}" value={customUrl} onChange={(e) => setCustomUrl(e.currentTarget.value)} />
+              </label>
+              <button className="button" type="submit" disabled={!customName.trim() || !customUrl.trim()}>Add</button>
+            </form>
+          </div>
+        )}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p className="muted" role="status">{message}</p>}
+      </section>
+
+      <h2 className="section-label">Downloads</h2>
+      <section className="card">
+        {history.length === 0 ? (
+          <p className="muted">Nothing downloaded yet.</p>
+        ) : (
+          <ul className="hit-list">
+            {history.map((item) => (
+              <li key={item.id} className="hit-row">
+                <BookCover title={item.title} cover={item.cover} large={false} />
+                <span>
+                  <strong>{item.title}</strong>
+                  {item.author && <span className="muted small">{item.author}</span>}
+                  <span className={item.ok ? "muted small" : "small hit-fail"}>{item.ok ? timeAgo(item.at) : `${timeAgo(item.at)} · ${item.error ?? "Failed"}`}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <h2 className="section-label">Download Options</h2>
+      <section className="card option-list">
+        <div className="option-row">
+          <span>
+            <strong>Auto-download metadata</strong>
+            <span className="muted small">Fetch book details (title, author, cover) automatically.</span>
+          </span>
+          <button type="button" className="switch" role="switch" aria-checked={opts.metadata} aria-label="Auto-download metadata" onClick={() => storeOpts({ ...opts, metadata: !opts.metadata })} />
+        </div>
+        <div className="option-row">
+          <span>
+            <strong>Notify when download is complete</strong>
+            <span className="muted small">Show a notification when a book is ready.</span>
+          </span>
+          <button type="button" className="switch" role="switch" aria-checked={opts.notify} aria-label="Notify when download is complete" onClick={() => storeOpts({ ...opts, notify: !opts.notify })} />
+        </div>
+      </section>
+      {toast && (
+        <div className={toast.ok ? "toast info" : "toast"} role={toast.ok ? "status" : "alert"}>
+          <p>{toast.text}</p>
+          <button type="button" onClick={() => setToast(undefined)}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}

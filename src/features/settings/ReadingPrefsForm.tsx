@@ -82,17 +82,13 @@ const APP_THEMES: { value: AppTheme; label: string }[] = [
 
 export function AppThemePicker({ prefs, onChange }: Pick<Props, "prefs" | "onChange">) {
   return (
-    <fieldset className="prefs">
-      <legend>App theme</legend>
-      <div className="theme-options">
-        {APP_THEMES.map((t) => (
-          <label key={t.value} className="theme-option">
-            <input type="radio" name="app-theme" checked={prefs.appTheme === t.value} onChange={() => onChange({ ...prefs, appTheme: t.value })} />
-            <span className={`swatch app-${t.value}`} />
-            {t.label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div className="theme-cards" role="radiogroup" aria-label="App theme">
+      {APP_THEMES.map((t) => (
+        <label key={t.value} className="theme-card">
+          <span className={`theme-preview app-${t.value}`} />
+          <span><input type="radio" name="app-theme" checked={prefs.appTheme === t.value} onChange={() => onChange({ ...prefs, appTheme: t.value })} /> {t.label}</span>
+        </label>
+      ))}
+    </div>
   );
 }
