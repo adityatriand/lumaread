@@ -1,3 +1,5 @@
+mod catalog;
+mod download;
 mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -8,7 +10,15 @@ pub fn run() {
         .plugin(tauri_plugin_quoteshare::init())
         .plugin(tauri_plugin_readaloud::init())
         .plugin(tauri_plugin_lansync::init())
-        .invoke_handler(tauri::generate_handler![update::check_update, update::install_update])
+        .invoke_handler(tauri::generate_handler![
+            catalog::catalog_link,
+            catalog::catalog_search,
+            catalog::custom_search,
+            download::download_book,
+            download::download_folder,
+            update::check_update,
+            update::install_update
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
