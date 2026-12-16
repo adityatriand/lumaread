@@ -10,6 +10,7 @@ import { ReadAloudBar } from "../readaloud/ReadAloudBar";
 import { useReadAloud } from "../readaloud/useReadAloud";
 import { ReadingTimer } from "../stats/ReadingTimer";
 import { useReadingSession } from "../stats/useReadingSession";
+import { keepScreenOn } from "../../lib/keepAwake";
 import { AnnotationEditor } from "../notebook/AnnotationEditor";
 import { citation } from "../notebook/citation";
 import { BookmarkMenu } from "./BookmarkMenu";
@@ -32,7 +33,9 @@ type Props = Omit<ReaderProps, "annotations" | "onSelect" | "onAnnotationClick" 
 
 export function ReaderView(props: Props) {
   const { doc } = props;
-  const session = useReadingSession(doc.id);
+  const session = useReadingSession(doc.id, props.prefs.idleMinutes);
+  // Settings → Reader: keep the screen awake while this book is open
+  useEffect(() => (props.prefs.keepAwake ? keepScreenOn() : undefined), [props.prefs.keepAwake]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [editing, setEditing] = useState<Annotation>();

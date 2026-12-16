@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-download-book"
 description = "Enables downloading a book from a link or a free catalog."
-commands.allow = ["download_book", "download_folder", "catalog_search", "catalog_link", "custom_search"]
+commands.allow = ["download_book", "cancel_download", "download_folder", "catalog_search", "catalog_link", "custom_search"]

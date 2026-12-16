@@ -11,7 +11,7 @@ import { achievementCaption, renderAchievement, type Achievement, type StatVaria
 import { BarList, DataTable } from "./charts";
 import { byDay, dayKey, daysBetween, estimateRemainingMs, formatDuration, lastDays, streaks, summarize, timeByBook } from "./stats";
 
-interface Props { items: LibraryItem[]; docId: string; onDocChange: (id: string) => void; onOpen: (item: LibraryItem) => void }
+interface Props { items: LibraryItem[]; docId: string; dailyGoal?: number; onDocChange: (id: string) => void; onOpen: (item: LibraryItem) => void }
 
 const TOP_BOOKS = 6;
 const longDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -31,7 +31,26 @@ const VARIANTS: { id: StatVariant; label: string }[] = [
   { id: "5", label: "Variant 5" },
 ];
 
-export function StatsPage({ items, docId, onDocChange, onOpen }: Props) {
+// Settings → Reading timer → Daily goal: today's time across every book, against the goal
+function GoalCard({ sessions, goalMinutes }: { sessions: Session[]; goalMinutes: number }) {
+  const today = dayKey(Date.now());
+  const ms = sessions.filter((s) => s.day === today).reduce((sum, s) => sum + s.activeMs, 0);
+  const pct = Math.min(100, Math.round((ms / (goalMinutes * 60_000)) * 100));
+  return (
+    <section className="card goal-card">
+      <div className="goal-head">
+        <strong>Daily goal</strong>
+        <span className="muted small">{formatDuration(ms)} of {goalMinutes} min</span>
+      </div>
+      <span className="progress" role="progressbar" aria-label="Daily goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <span style={{ width: `${pct}%` }} />
+      </span>
+      {pct >= 100 && <span className="small goal-done">Goal reached today.</span>}
+    </section>
+  );
+}
+
+export function StatsPage({ items, docId, dailyGoal = 0, onDocChange, onOpen }: Props) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const today = dayKey(Date.now());
   const [from, setFrom] = useState(today);
@@ -96,6 +115,8 @@ export function StatsPage({ items, docId, onDocChange, onOpen }: Props) {
         <h1>Reading stats</h1>
         <button className="button" onClick={() => setSharing(true)} disabled={!summary.ms}><Share2 size={16} /> Share achievement</button>
       </header>
+
+      {dailyGoal > 0 && <GoalCard sessions={sessions} goalMinutes={dailyGoal} />}
 
       <div className="filter-row">
         <Select

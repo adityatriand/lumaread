@@ -9,7 +9,11 @@ if (isTauri()) {
   // macOS draws the window buttons over the content (overlay title bar), so layouts reserve a strip for them
   if (navigator.userAgent.includes("Macintosh") && !("ontouchend" in document)) document.documentElement.classList.add("mac");
   // Before the first paint, so a dark-theme user never sees a light flash
-  import("./features/settings/prefs").then(({ applyAppTheme, loadPrefs }) => applyAppTheme(loadPrefs().appTheme));
+  import("./features/settings/prefs").then(({ applyAccent, applyAppTheme, loadPrefs }) => {
+    const prefs = loadPrefs();
+    applyAppTheme(prefs.appTheme);
+    applyAccent(prefs.accent);
+  });
   import("./App").then(({ default: App }) =>
     root.render(
       <React.StrictMode>

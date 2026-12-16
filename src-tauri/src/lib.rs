@@ -16,6 +16,7 @@ pub fn run() {
             catalog::catalog_search,
             catalog::custom_search,
             download::download_book,
+            download::cancel_download,
             download::download_folder,
             update::check_update,
             update::install_update

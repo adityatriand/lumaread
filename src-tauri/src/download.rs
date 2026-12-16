@@ -3,11 +3,21 @@ use reqwest::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HeaderMap};
 use reqwest::Url;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, ipc::Response};
 
 // Same cap as importFile.
 const MAX_BYTES: usize = 200 * 1024 * 1024;
+
+// One download runs at a time (the page disables the others), so one flag is enough to stop it
+static CANCEL: AtomicBool = AtomicBool::new(false);
+pub const CANCELLED: &str = "Download cancelled.";
+
+#[tauri::command]
+pub fn cancel_download() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
 
 #[derive(Clone, Serialize)]
 struct DownloadProgress {
@@ -17,6 +27,7 @@ struct DownloadProgress {
 
 #[tauri::command]
 pub async fn download_book(app: AppHandle, url: String, folder: Option<String>) -> Result<Response, String> {
+    CANCEL.store(false, Ordering::SeqCst);
     let (name, bytes) = fetch_book(&app, url.trim()).await?;
     let dir = match folder.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
         Some(path) => PathBuf::from(path),
@@ -55,6 +66,9 @@ async fn fetch_book(app: &AppHandle, raw: &str) -> Result<(String, Vec<u8>), Str
         .send()
         .await
         .map_err(|_| "Couldn't reach that link.".to_string())?;
+    if CANCEL.load(Ordering::SeqCst) {
+        return Err(CANCELLED.into());
+    }
     let status = resp.status();
     if !status.is_success() {
         return Err(format!("That link returned {status}."));
@@ -66,6 +80,10 @@ async fn fetch_book(app: &AppHandle, raw: &str) -> Result<(String, Vec<u8>), Str
     let mut buf = Vec::new();
     let mut reported = 0usize;
     while let Some(chunk) = resp.chunk().await.map_err(|_| "The download stopped.".to_string())? {
+        // Checked per chunk: a cancel takes effect on the next piece that arrives
+        if CANCEL.load(Ordering::SeqCst) {
+            return Err(CANCELLED.into());
+        }
         if buf.len().saturating_add(chunk.len()) > MAX_BYTES {
             return Err("That file is larger than 200 MB.".into());
         }

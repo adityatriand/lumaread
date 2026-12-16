@@ -20,9 +20,9 @@ const SIDEBAR: NavItem[] = [
 const TABS = SIDEBAR.slice(0, 3);
 const MORE: NavItem[] = [...SIDEBAR.slice(3, -1), { view: "search", label: "Search", Icon: Search }, SIDEBAR.at(-1)!];
 
-interface Props { view: View; query: string; onNavigate: (v: View) => void; onSearch: (query: string) => void; children: ReactNode }
+interface Props { view: View; query: string; zoom?: number; onNavigate: (v: View) => void; onSearch: (query: string) => void; children: ReactNode }
 
-export function AppShell({ view, query, onNavigate, onSearch, children }: Props) {
+export function AppShell({ view, query, zoom = 1, onNavigate, onSearch, children }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -46,7 +46,8 @@ export function AppShell({ view, query, onNavigate, onSearch, children }: Props)
   );
 
   return (
-    <div className="shell">
+    // App text size scales the app's own screens; the reader is outside the shell, so book pages keep their size
+    <div className="shell" style={zoom === 1 ? undefined : { zoom }}>
       <div className="drag-strip" data-tauri-drag-region />
       <nav className="app-sidebar" aria-label="Main">
         <Logo />

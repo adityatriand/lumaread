@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { Toast } from "../../components/Toast";
+import { Toast, type ToastKind } from "../../components/Toast";
 import { askToNotify, canNotify, notifyIfAway, openNotificationSettings } from "../../lib/notify";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -21,7 +21,11 @@ const SOURCES: { id: CatalogId; name: string; blurb: string; mark: ReactNode }[]
   { id: "comics", name: "Comics", blurb: "Free CBZ and CBR comics from the Internet Archive.", mark: "C" },
 ];
 
-interface DownloadRecord { id: string; title: string; author: string; cover: string; at: number; ok: boolean; error?: string }
+// docId: the library book it became; key: the search result or link it came from (both missing on older records)
+interface DownloadRecord { id: string; title: string; author: string; cover: string; at: number; ok: boolean; error?: string; docId?: string; key?: string }
+
+// Whether a downloaded book is still in the library. Older records have no docId, so they go by title.
+const inLibrary = (r: DownloadRecord, docs: { id: string; title: string }[]) => (r.docId ? docs.some((d) => d.id === r.docId) : docs.some((d) => d.title === r.title));
 
 function loadHistory(): DownloadRecord[] {
   try {
@@ -83,7 +87,7 @@ function DownloadProgress({ progress }: { progress?: Progress }) {
 }
 
 // Progress sits in the row that started the download, so it's clear which book is coming
-function HitRow({ hit, busy, progress, onDownload }: { hit: CatalogHit; busy?: string; progress?: Progress; onDownload: (hit: CatalogHit) => void }) {
+function HitRow({ hit, busy, progress, owned, onDownload, onCancel }: { hit: CatalogHit; busy?: string; progress?: Progress; owned?: boolean; onDownload: (hit: CatalogHit) => void; onCancel: () => void }) {
   return (
     <li className="hit-row">
       <BookCover title={hit.title} cover={hit.cover} />
@@ -91,11 +95,16 @@ function HitRow({ hit, busy, progress, onDownload }: { hit: CatalogHit; busy?: s
         <strong>{hit.title}</strong>
         {(hit.author || hit.size) && <span className="muted small">{[hit.author, hit.size && formatSize(hit.size)].filter(Boolean).join(" · ")}</span>}
         {hit.blurb && <span className="muted small hit-blurb">{hit.blurb}</span>}
+        {owned && <span className="small hit-owned">Already in your library</span>}
         {busy === hit.id && <DownloadProgress progress={progress} />}
       </span>
-      <button type="button" className="button primary" disabled={!!busy} onClick={() => onDownload(hit)}>
-        {busy === hit.id ? "Downloading…" : "Download"}
-      </button>
+      {busy === hit.id ? (
+        <button type="button" className="button" onClick={onCancel}>Cancel</button>
+      ) : (
+        <button type="button" className="button primary" disabled={!!busy || owned} onClick={() => onDownload(hit)}>
+          {owned ? "Downloaded" : "Download"}
+        </button>
+      )}
     </li>
   );
 }
@@ -110,13 +119,15 @@ function loadOpts(): Opts {
   }
 }
 
+const CANCELLED = "Download cancelled."; // the Rust side's message when the reader stops a download
+
 function failText(e: unknown) {
   if (typeof e === "string") return e;
   if (e instanceof Error) return e.message;
   return "Couldn't download that link.";
 }
 
-export function DownloaderPage({ onImported }: { onImported: () => void }) {
+export function DownloaderPage({ library, onImported }: { library: { id: string; title: string }[]; onImported: () => void }) {
   const [folder, setFolder] = useState("");
   const [opts, setOpts] = useState(loadOpts);
   const [source, setSource] = useState<string>();
@@ -126,7 +137,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<CatalogHit[]>([]);
   const [history, setHistory] = useState(loadHistory);
-  const [toast, setToast] = useState<{ ok: boolean; text: string }>();
+  const [toast, setToast] = useState<{ kind: ToastKind; text: string }>();
   const [notifyBlocked, setNotifyBlocked] = useState(false);
 
   // "Notify" is on but the system says no: show how to allow it, and look again when the reader comes back from Settings
@@ -200,16 +211,18 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
         await patchDoc(doc.id, { title, author: hit?.author ?? "", cover: undefined, editedAt: Date.now() });
       }
       const title = opts.metadata ? doc.title : hit?.title || doc.title;
-      remember({ title, author: hit?.author || doc.author || "", cover: opts.metadata ? hit?.cover || doc.cover || "" : hit?.cover || "", ok: true });
-      setToast({ ok: true, text: `“${title}” is in your library.` });
+      remember({ title, author: hit?.author || doc.author || "", cover: opts.metadata ? hit?.cover || doc.cover || "" : hit?.cover || "", ok: true, docId: doc.id, key: hit ? `${source}:${hit.id}` : link });
+      setToast({ kind: "success", text: `“${title}” is in your library.` });
       if (opts.notify) void notifyIfAway("Download complete", `${title} is ready to read offline.`);
       setMessage(`“${title}” is in your library and saved to the download folder.`);
       if (!hit) setUrl("");
       onImported();
     } catch (err) {
       const text = failText(err);
+      // Stopped on purpose: no failure in the history, no error, no notification
+      if (text === CANCELLED) return setToast({ kind: "info", text: `Download of “${fallback}” cancelled.` });
       setError(text);
-      setToast({ ok: false, text });
+      setToast({ kind: "error", text });
       if (opts.notify) void notifyIfAway("Download failed", `${fallback}: ${text}`);
       remember({ title: fallback, author: hit?.author || "", cover: hit?.cover || "", ok: false, error: text });
     } finally {
@@ -230,7 +243,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
     } catch (err) {
       const text = failText(err);
       setError(text);
-      setToast({ ok: false, text });
+      setToast({ kind: "error", text });
       remember({ title: hit.title, author: hit.author, cover: hit.cover, ok: false, error: text });
       setBusy(undefined);
     }
@@ -297,6 +310,9 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
     await save(link);
   }
 
+  const cancelDownload = () => void invoke("cancel_download").catch(() => undefined);
+  // A result downloaded before whose book is still in the library can't be downloaded twice
+  const owned = (hit: CatalogHit) => history.some((r) => r.ok && r.key === `${source}:${hit.id}` && inLibrary(r, library));
   const catalog = SOURCES.find((s) => s.id === source);
   const custom = customs.find((s) => s.id === source);
 
@@ -327,6 +343,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
             <Download size={16} aria-hidden="true" />
             {busy === "link" ? "Downloading…" : "Download"}
           </button>
+          {busy === "link" && <button type="button" className="button" onClick={cancelDownload}>Cancel</button>}
         </form>
         {busy === "link" && <DownloadProgress progress={progress} />}
       </section>
@@ -345,7 +362,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
             </form>
             <ul className="hit-list">
               {hits.map((hit) => (
-                <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} onDownload={downloadHit} />
+                <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} owned={owned(hit)} onDownload={downloadHit} onCancel={cancelDownload} />
               ))}
             </ul>
           </>
@@ -364,7 +381,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
                 </form>
                 <ul className="hit-list">
                   {hits.map((hit) => (
-                    <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} onDownload={downloadHit} />
+                    <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} owned={owned(hit)} onDownload={downloadHit} onCancel={cancelDownload} />
                   ))}
                 </ul>
               </>
@@ -427,7 +444,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
                   <strong>{item.title}</strong>
                   {item.author && <span className="muted small">{item.author}</span>}
                   {!item.ok && <span className="small hit-fail">{item.error ?? "Download failed."}</span>}
-                  <span className="muted small">{timeAgo(item.at)}</span>
+                  <span className="muted small">{timeAgo(item.at)}{item.ok && !inLibrary(item, library) ? " · Deleted from the library" : ""}</span>
                 </span>
               </li>
             ))}
@@ -460,7 +477,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
         )}
       </section>
       {toast && (
-        <Toast kind={toast.ok ? "success" : "error"} onDismiss={() => setToast(undefined)}>
+        <Toast kind={toast.kind} onDismiss={() => setToast(undefined)}>
           <p>{toast.text}</p>
         </Toast>
       )}

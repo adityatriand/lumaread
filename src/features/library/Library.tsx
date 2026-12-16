@@ -18,6 +18,7 @@ interface Props {
   onShelves: (item: LibraryItem) => void;
   onRenameShelf: (from: string, to: string) => Promise<void>;
   onDeleteShelf: (name: string) => Promise<void>;
+  grid?: boolean; // covers in a grid instead of rows
 }
 
 const FORMATS: { label: string; match?: (d: DocMeta) => boolean }[] = [
@@ -54,7 +55,7 @@ function loadView(): View {
   }
 }
 
-export function Library({ items, onOpen, onRemove, onImported, onStats, onSummary, onEdit, onReset, onShelves, onRenameShelf, onDeleteShelf }: Props) {
+export function Library({ items, onOpen, onRemove, onImported, onStats, onSummary, onEdit, onReset, onShelves, onRenameShelf, onDeleteShelf, grid = false }: Props) {
   const [tab, setTab] = useState(0);
   const [view, setView] = useState(loadView);
   const [managing, setManaging] = useState(false);
@@ -148,9 +149,9 @@ export function Library({ items, onOpen, onRemove, onImported, onStats, onSummar
       {shown.length === 0 ? (
         <p className="empty muted">{items.length ? "No books match these filters." : "Your library is empty. Import an EPUB, PDF, comic (CBZ) or text file to start reading. Files stay on this device."}</p>
       ) : (
-        <ul className="doc-list card">
+        <ul className={grid ? "doc-list card grid" : "doc-list card"}>
           {shown.map((item) => (
-            <DocRow key={item.doc.id} item={item} onOpen={() => onOpen(item)} onRemove={() => onRemove(item)} onStats={() => onStats(item)} onSummary={() => onSummary(item)} onEdit={() => onEdit(item)} onReset={() => onReset(item)} onShelves={() => onShelves(item)} />
+            <DocRow key={item.doc.id} item={item} grid={grid} onOpen={() => onOpen(item)} onRemove={() => onRemove(item)} onStats={() => onStats(item)} onSummary={() => onSummary(item)} onEdit={() => onEdit(item)} onReset={() => onReset(item)} onShelves={() => onShelves(item)} />
           ))}
         </ul>
       )}

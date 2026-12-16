@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useOutsideClose } from "../../components/useOutsideClose";
 import { ReadingPrefsForm } from "../settings/ReadingPrefsForm";
-import type { ReadingPrefs } from "../settings/prefs";
+import { effectiveLayout, type ReadingPrefs } from "../settings/prefs";
 
 interface Props {
   title: string;
@@ -110,22 +110,32 @@ export function ReaderChrome({ title, location, scrub, onClose, onPrev, onNext, 
   const [showBars, setShowBars] = useState(true);
   const popoverRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const pinned = !!prefs?.value.pinBars;
+  // Tapping an edge turns the page only where pages turn (Side, Swipe); in Scroll a tap never jumps
+  const tapTurn = !!prefs?.value.tapTurn && effectiveLayout(prefs.value.layout) !== "continuous";
 
   useEffect(() => {
+    if (pinned) return;
     const t = setTimeout(() => setShowBars(false), INTRO_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [pinned]);
 
   useOutsideClose(showPrefs, () => setShowPrefs(false), popoverRef, toggleRef);
 
   function onBodyClick(e: MouseEvent) {
     // Ending a selection, following a link or opening a highlight isn't asking for the bars
     if (e.defaultPrevented || !document.getSelection()?.isCollapsed || (e.target as Element).closest("a, button, .hl")) return;
-    setShowBars((s) => !s);
+    if (tapTurn) {
+      const box = e.currentTarget.getBoundingClientRect();
+      const x = (e.clientX - box.left) / box.width;
+      if (x < 0.3) return void (canPrev && onPrev());
+      if (x > 0.7) return void (canNext && onNext());
+    }
+    if (!pinned) setShowBars((s) => !s);
   }
 
   return (
-    <div className={`reader theme-${theme}${showBars || showPrefs ? " bars-on" : ""}`}>
+    <div className={`reader theme-${theme}${pinned || showBars || showPrefs ? " bars-on" : ""}`}>
       <div className="reader-top">
         <header className="reader-bar" data-tauri-drag-region>
           <button className="icon-button" onClick={onClose} aria-label="Back to library"><ArrowLeft size={20} /></button>

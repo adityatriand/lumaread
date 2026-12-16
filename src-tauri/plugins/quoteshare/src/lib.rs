@@ -96,9 +96,33 @@ fn open_notification_settings<R: Runtime>(app: tauri::AppHandle<R>) -> Result<()
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeepScreenOn {
+    pub on: bool,
+}
+
+/// Android's window flag keeps the screen awake while a book is open; desktop uses the web Wake Lock API instead
+#[tauri::command]
+fn keep_screen_on<R: Runtime>(app: tauri::AppHandle<R>, on: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        return app
+            .state::<Handle<R>>()
+            .0
+            .run_mobile_plugin::<()>("keepScreenOn", KeepScreenOn { on })
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, on);
+        Ok(())
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("quoteshare")
-        .invoke_handler(tauri::generate_handler![share_image, install_apk, open_notification_settings])
+        .invoke_handler(tauri::generate_handler![share_image, install_apk, open_notification_settings, keep_screen_on])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {
