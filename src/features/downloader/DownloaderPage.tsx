@@ -41,20 +41,47 @@ function loadCustom(): CustomSource[] {
   }
 }
 
+// A failed link has no book title yet: name it after its file, or its site
+function linkName(raw: string) {
+  try {
+    const url = new URL(raw);
+    const file = decodeURIComponent(url.pathname.split("/").filter(Boolean).pop() ?? "");
+    return file.replace(/\.[a-z0-9]{2,5}$/i, "") || url.hostname.replace(/^www\./, "");
+  } catch {
+    return raw;
+  }
+}
+
 function hostOf(raw: string) {
   const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Use an http or https link.");
   return url.hostname.replace(/^www\./, "");
 }
 
-function BookCover({ title, cover, large = true }: { title: string; cover?: string; large?: boolean }) {
+function BookCover({ title, cover, large = true, error = false }: { title: string; cover?: string; large?: boolean; error?: boolean }) {
   const [failed, setFailed] = useState(false);
   const className = large ? "cover large" : "cover";
+  if (error && !cover) return <span className={`${className} placeholder failed`} aria-hidden="true">!</span>;
   if (!cover || failed) return <span className={`${className} placeholder epub`} aria-hidden="true">{title.slice(0, 1)}</span>;
   return <img className={className} src={cover} alt="" onError={() => setFailed(true)} />;
 }
 
-function HitRow({ hit, busy, onDownload }: { hit: CatalogHit; busy?: string; onDownload: (hit: CatalogHit) => void }) {
+type Progress = { received: number; total?: number };
+
+function DownloadProgress({ progress }: { progress?: Progress }) {
+  const pct = progress?.total ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : undefined;
+  return (
+    <span className="progress-detail">
+      <span className="progress" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <span className={pct == null ? "indeterminate" : undefined} style={pct == null ? undefined : { width: `${pct}%` }} />
+      </span>
+      <span className="muted small">{progress?.total ? `${formatSize(progress.received)} of ${formatSize(progress.total)}` : progress ? formatSize(progress.received) : "Starting…"}</span>
+    </span>
+  );
+}
+
+// Progress sits in the row that started the download, so it's clear which book is coming
+function HitRow({ hit, busy, progress, onDownload }: { hit: CatalogHit; busy?: string; progress?: Progress; onDownload: (hit: CatalogHit) => void }) {
   return (
     <li className="hit-row">
       <BookCover title={hit.title} cover={hit.cover} />
@@ -62,6 +89,7 @@ function HitRow({ hit, busy, onDownload }: { hit: CatalogHit; busy?: string; onD
         <strong>{hit.title}</strong>
         {hit.author && <span className="muted small">{hit.author}</span>}
         {hit.blurb && <span className="muted small hit-blurb">{hit.blurb}</span>}
+        {busy === hit.id && <DownloadProgress progress={progress} />}
       </span>
       <button type="button" className="button primary" disabled={!!busy} onClick={() => onDownload(hit)}>
         {busy === hit.id ? "Downloading…" : "Download"}
@@ -110,7 +138,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
   const [hits, setHits] = useState<CatalogHit[]>([]);
   const [history, setHistory] = useState(loadHistory);
   const [toast, setToast] = useState<{ ok: boolean; text: string }>();
-  const [progress, setProgress] = useState<{ received: number; total?: number }>();
+  const [progress, setProgress] = useState<Progress>();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<string>();
@@ -163,9 +191,9 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
     setMessage(undefined);
     setProgress(undefined);
     let unlisten: (() => void) | undefined;
-    const fallback = hit?.title || "This download";
+    const fallback = hit?.title || linkName(link);
     try {
-      unlisten = await listen<{ received: number; total?: number }>("download-progress", (event) => setProgress(event.payload));
+      unlisten = await listen<Progress>("download-progress", (event) => setProgress(event.payload));
       const doc = await downloadBook(link, folder || undefined);
       if (!opts.metadata) {
         const title = hit?.title || doc.fileName?.replace(/\.[^.]+$/, "") || doc.title;
@@ -270,8 +298,6 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
 
   const catalog = SOURCES.find((s) => s.id === source);
   const custom = customs.find((s) => s.id === source);
-  const downloading = !!busy && busy !== "search";
-  const pct = progress?.total ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : undefined;
 
   return (
     <div className="screen">
@@ -281,14 +307,6 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
           <p className="muted">Free books and comics, saved on this device and ready to read offline.</p>
         </div>
       </header>
-      {downloading && (
-        <div className="progress-detail">
-          <div className="progress" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <span className={pct == null ? "indeterminate" : undefined} style={pct == null ? undefined : { width: `${pct}%` }} />
-          </div>
-          <span className="muted small">{progress?.total ? `${formatSize(progress.received)} of ${formatSize(progress.total)}` : progress ? formatSize(progress.received) : "Starting…"}</span>
-        </div>
-      )}
 
       <h2 className="section-label">Default Download Location</h2>
       <section className="card download-location">
@@ -309,6 +327,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
             {busy === "link" ? "Downloading…" : "Download"}
           </button>
         </form>
+        {busy === "link" && <DownloadProgress progress={progress} />}
       </section>
 
       <h2 className="section-label">{catalog?.name ?? custom?.name ?? "Supported Sources"}</h2>
@@ -325,7 +344,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
             </form>
             <ul className="hit-list">
               {hits.map((hit) => (
-                <HitRow key={hit.id} hit={hit} busy={busy} onDownload={downloadHit} />
+                <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} onDownload={downloadHit} />
               ))}
             </ul>
           </>
@@ -344,7 +363,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
                 </form>
                 <ul className="hit-list">
                   {hits.map((hit) => (
-                    <HitRow key={hit.id} hit={hit} busy={busy} onDownload={downloadHit} />
+                    <HitRow key={hit.id} hit={hit} busy={busy} progress={progress} onDownload={downloadHit} />
                   ))}
                 </ul>
               </>
@@ -394,7 +413,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
         {message && <p className="muted" role="status">{message}</p>}
       </section>
 
-      <h2 className="section-label">Downloads</h2>
+      <h2 className="section-label">Download History</h2>
       <section className="card">
         {history.length === 0 ? (
           <p className="muted">Nothing downloaded yet.</p>
@@ -402,11 +421,12 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
           <ul className="hit-list">
             {history.map((item) => (
               <li key={item.id} className="hit-row">
-                <BookCover title={item.title} cover={item.cover} large={false} />
+                <BookCover title={item.title} cover={item.cover} large={false} error={!item.ok} />
                 <span>
                   <strong>{item.title}</strong>
                   {item.author && <span className="muted small">{item.author}</span>}
-                  <span className={item.ok ? "muted small" : "small hit-fail"}>{item.ok ? timeAgo(item.at) : `${timeAgo(item.at)} · ${item.error ?? "Failed"}`}</span>
+                  {!item.ok && <span className="small hit-fail">{item.error ?? "Download failed."}</span>}
+                  <span className="muted small">{timeAgo(item.at)}</span>
                 </span>
               </li>
             ))}
