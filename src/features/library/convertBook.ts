@@ -1,3 +1,4 @@
+import { imageType } from "../../lib/imageSize";
 import { readZip } from "../../lib/zip";
 import { TEXT_CSS, buildEpub, chapterId, comicToEpub, type Chapter, type EpubFile, type TocEntry } from "./convert";
 
@@ -16,19 +17,12 @@ interface FoliateBook {
 }
 
 const EXT: Record<string, string> = {
-  "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "image/bmp": ".bmp",
+  "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "image/bmp": ".bmp", "image/avif": ".avif",
   "text/css": ".css", "font/ttf": ".ttf", "font/otf": ".otf", "font/woff": ".woff", "font/woff2": ".woff2",
 };
 
 // MOBI image records come as untyped blobs; EPUB readers need a media type, so read it off the first bytes
-function sniff(b: Uint8Array): string {
-  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
-  if (b[0] === 0x89 && b[1] === 0x50) return "image/png";
-  if (b[0] === 0x47 && b[1] === 0x49) return "image/gif";
-  if (b[0] === 0x42 && b[1] === 0x4d) return "image/bmp";
-  if (b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
-  return "application/octet-stream";
-}
+const sniff = (b: Uint8Array) => imageType(b) ?? "application/octet-stream";
 
 // Titles and names arrive as a string, a {name} object or a language map, depending on the format
 const text = (v: unknown): string | undefined =>
@@ -157,19 +151,41 @@ export async function fb2ToEpub(bytes: Uint8Array<ArrayBuffer>, title: string, a
   }
 }
 
-// CBR (RAR 4/5), CB7 (7z) and CBT (TAR); libarchive runs in its own worker, served offline from /vendor
-export async function archiveComicToEpub(bytes: Uint8Array<ArrayBuffer>, title: string, author?: string): Promise<Uint8Array> {
+type Entry = { name: string; data: Uint8Array<ArrayBuffer> };
+const ARCHIVE_NAME = /\.(zip|rar|7z|tar|cb[zr7t])$/i;
+
+// Every entry of an archive, read into memory: a ZIP through our reader, anything else (or a ZIP it can't open, with
+// bzip2, LZMA, zstd or deflate64 entries) through libarchive, which runs in its own worker served from /vendor
+async function archiveEntries(bytes: Uint8Array<ArrayBuffer>): Promise<Entry[]> {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    try {
+      return await Promise.all(readZip(bytes).map(async (e) => ({ name: e.name, data: await e.read() })));
+    } catch (e) {
+      if (e instanceof Error && e.message === "encrypted") throw e;
+    }
+  }
   const { Archive } = await import("libarchive.js");
   Archive.init({ workerUrl: new URL("/vendor/libarchive/worker-bundle.js", location.href).href });
   const archive = await Archive.open(new File([bytes], "comic"));
   try {
-    const entries: { file: { name: string; extract: () => Promise<File> }; path: string }[] = await archive.getFilesArray();
-    return await comicToEpub(
-      entries.map(({ file, path }) => ({ name: path + file.name, read: async () => new Uint8Array(await (await file.extract()).arrayBuffer()) })),
-      title,
-      author,
-    );
+    const files: { file: { name: string; extract: () => Promise<File> }; path: string }[] = await archive.getFilesArray();
+    const entries: Entry[] = [];
+    for (const { file, path } of files) entries.push({ name: path + file.name, data: new Uint8Array(await (await file.extract()).arrayBuffer()) });
+    return entries;
+  } catch (e) {
+    throw /encrypt|passphrase|password/i.test(String(e)) ? new Error("encrypted") : e;
   } finally {
     await archive.close();
   }
+}
+
+// Any comic, whatever archive it really is (CBZ, CBR, CB7, CBT, or one renamed to another), including packs that hold
+// more comic archives: those are opened one level down and read issue by issue, in name order
+export async function comicArchiveToEpub(bytes: Uint8Array<ArrayBuffer>, title: string, author?: string): Promise<Uint8Array> {
+  const pages: Entry[] = [];
+  for (const entry of await archiveEntries(bytes)) {
+    if (!ARCHIVE_NAME.test(entry.name)) pages.push(entry);
+    else for (const inner of await archiveEntries(entry.data).catch(() => [])) pages.push({ name: `${entry.name}/${inner.name}`, data: inner.data });
+  }
+  return comicToEpub(pages.map((p) => ({ name: p.name, read: async () => p.data })), title, author);
 }

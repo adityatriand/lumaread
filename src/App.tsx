@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AppShell, type View } from "./components/AppShell";
+import { invoke } from "@tauri-apps/api/core";
 import { ConfirmHost, confirmDanger } from "./components/ConfirmDialog";
+import { Toast } from "./components/Toast";
+import { notifyIfAway } from "./lib/notify";
 import type { Anchor } from "./lib/anchor";
 import { deleteDoc, deleteProgress, getFile, getProgress, listDocs, listProgress, patchDoc, saveProgress, type DocMeta } from "./lib/db";
 import { EditDetailsDialog } from "./features/library/EditDetailsDialog";
@@ -28,6 +31,23 @@ export default function App() {
   const [view, setView] = useState<View>("home");
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [open, setOpen] = useState<OpenDoc>();
+  const [update, setUpdate] = useState<string>(); // a newer version waiting in Settings
+
+  // Check for a new version on launch and every few hours, instead of only when Settings is opened. Each version is
+  // announced once: a toast in the app, or a system notification while LumaRead is in the background.
+  const announced = useRef<string>(undefined);
+  useEffect(() => {
+    const check = () =>
+      invoke<{ available: boolean; latest?: string }>("check_update").then(({ available, latest }) => {
+        if (!available || !latest || announced.current === latest) return;
+        announced.current = latest;
+        setUpdate(latest);
+        void notifyIfAway("LumaRead update", `Version ${latest} is ready to install from Settings.`);
+      }, () => undefined); // offline: try again next time
+    check();
+    const timer = setInterval(check, 6 * 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [error, setError] = useState<string>();
   const [indexing, setIndexing] = useState(false);
@@ -146,10 +166,9 @@ export default function App() {
   }
 
   const banner = error && (
-    <div className="toast" role="alert">
+    <Toast kind="error" onDismiss={() => setError(undefined)}>
       <p>{error}</p>
-      <button onClick={() => setError(undefined)}>Dismiss</button>
-    </div>
+    </Toast>
   );
 
   if (open) {
@@ -167,6 +186,11 @@ export default function App() {
   return (
     <AppShell view={view} query={query} onNavigate={setView} onSearch={(q) => (setQuery(q), q && setView("search"))}>
       {banner}
+      {update && (
+        <Toast kind="info" onDismiss={() => setUpdate(undefined)} action={<button type="button" onClick={() => (setUpdate(undefined), setView("settings"))}>Update</button>}>
+          <p>LumaRead {update} is available.</p>
+        </Toast>
+      )}
       <ConfirmHost />
       {view === "home" && <HomePage {...pageProps} onViewAll={() => setView("library")} />}
       {view === "library" && <Library {...pageProps} onRenameShelf={(from, to) => editShelf(from, to)} onDeleteShelf={(name) => editShelf(name)} />}

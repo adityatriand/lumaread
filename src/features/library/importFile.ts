@@ -3,8 +3,8 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { addDoc, findByHash, isComic, type DocMeta, type Format } from "../../lib/db";
 import { sha256Hex } from "../../lib/hash";
 import { openPdf } from "../../lib/pdf";
-import { cbzToEpub, htmlToEpub, textToEpub } from "./convert";
-import { archiveComicToEpub, fb2ToEpub, mobiToEpub } from "./convertBook";
+import { htmlToEpub, textToEpub } from "./convert";
+import { comicArchiveToEpub, fb2ToEpub, mobiToEpub } from "./convertBook";
 import { detectFormat } from "./detectFormat";
 import { titleFromName } from "./titleFromName";
 
@@ -78,7 +78,7 @@ export async function importFile(file: File): Promise<DocMeta> {
     const { title, author } = fromName;
     try {
       const epub =
-        isComic({ source }) ? await (bytes[0] === 0x50 && bytes[1] === 0x4b ? cbzToEpub(bytes, title, author) : archiveComicToEpub(bytes, title, author))
+        isComic({ source }) ? await comicArchiveToEpub(bytes, title, author)
         : source === "mobi" || source === "azw3" ? await mobiToEpub(bytes, title, author)
         : source === "fb2" ? await fb2ToEpub(bytes, title, author)
         : source === "html" ? htmlToEpub(bytes, title, author)
@@ -86,6 +86,7 @@ export async function importFile(file: File): Promise<DocMeta> {
       buf = epub.slice().buffer;
     } catch (e) {
       if (e instanceof Error && e.message === "drm") throw new Error(`"${file.name}" is DRM-protected, so it can't be opened outside the store's own app.`);
+      if (e instanceof Error && e.message === "encrypted") throw new Error(`"${file.name}" is password-protected. Extract it with its password, then import the pages.`);
       throw new Error(
         isComic({ source }) ? `"${file.name}" has no comic pages (JPG, PNG, GIF or WebP) or is damaged.`
         : source === "txt" || source === "md" ? `"${file.name}" could not be read as text.`

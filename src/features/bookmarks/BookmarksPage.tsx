@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Toast, type ToastKind } from "../../components/Toast";
 import { confirmDanger } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
 import type { Anchor } from "../../lib/anchor";
@@ -13,11 +14,11 @@ export function BookmarksPage({ items, onOpenAt }: Props) {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [docId, setDocId] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string }>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{ kind: ToastKind; text: string }>();
   const byId = useMemo(() => new Map(items.map((i) => [i.doc.id, i])), [items]);
 
   useEffect(() => {
-    listBookmarks().then(setBookmarks, () => setMessage("Your bookmarks could not be loaded."));
+    listBookmarks().then(setBookmarks, () => setMessage({ kind: "error", text: "Your bookmarks could not be loaded." }));
   }, []);
 
   // Grouped by book, then in reading order within it
@@ -35,13 +36,13 @@ export function BookmarksPage({ items, onOpenAt }: Props) {
       await saveBookmark(next);
       setBookmarks((list) => list.map((x) => (x.id === b.id ? next : x)));
     } catch {
-      setMessage("Could not save.");
+      setMessage({ kind: "error", text: "Could not save." });
     }
   }
 
   async function remove(b: Bookmark) {
     if (!(await confirmDanger(`Delete the bookmark “${b.name}”?`, "It's removed from this device and, at the next sync, from your other devices."))) return;
-    deleteBookmark(b.id).then(() => setBookmarks((list) => list.filter((x) => x.id !== b.id)), () => setMessage("Could not delete."));
+    deleteBookmark(b.id).then(() => setBookmarks((list) => list.filter((x) => x.id !== b.id)), () => setMessage({ kind: "error", text: "Could not delete." }));
   }
 
   return (
@@ -96,7 +97,7 @@ export function BookmarksPage({ items, onOpenAt }: Props) {
           })}
         </ul>
       )}
-      {message && <div className="toast info" role="status" onClick={() => setMessage(undefined)}>{message}</div>}
+      {message && <Toast kind={message.kind} onDismiss={() => setMessage(undefined)}>{message.text}</Toast>}
     </div>
   );
 }

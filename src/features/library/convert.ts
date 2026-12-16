@@ -1,3 +1,4 @@
+import { imageType } from "../../lib/imageSize";
 import { readZip, writeZip } from "../../lib/zip";
 
 // TXT, Markdown, HTML and comics (CBZ here, CBR/CB7/CBT and e-book formats in convertBook.ts) are converted to EPUB
@@ -145,21 +146,32 @@ export function htmlToEpub(bytes: Uint8Array, fallbackTitle: string, author?: st
   return buildEpub({ title, author, lang: page.documentElement.lang || "und", css: TEXT_CSS }, [{ title, body }]);
 }
 
-const IMAGE_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
+const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/avif": "avif" };
+// Metadata, notes and nested archives that ride along in comic files; every other entry is judged by its bytes
+const NOT_PAGES = /\.(xml|txt|nfo|sfv|md5|db|ini|url|html?|json|md|pdf|epub|zip|rar|7z|tar|cb[zr7t])$/i;
 // One image per page, as large as the screen allows
 const COMIC_CSS = "html, body { margin: 0; padding: 0; height: 100%; } .page { height: 100vh; display: flex; align-items: center; justify-content: center; } .page img { max-width: 100%; max-height: 100vh; }";
 
-// Any comic archive's entries (ZIP here, RAR/7z/TAR through libarchive): pages in file-name order
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+const folder = (name: string) => name.slice(0, name.lastIndexOf("/") + 1);
+// "cover.jpg" sorts after "001.jpg" by name; it opens its folder instead
+const isCover = (name: string) => /^cover/i.test(name.slice(name.lastIndexOf("/") + 1));
+
+// Any comic archive's entries (ZIP here, RAR/7z/TAR through libarchive): pages in file-name order. A page is any
+// entry whose bytes are an image, so a PNG named .jpg, an AVIF or an extensionless "page01" all count; empty or
+// unreadable entries are skipped rather than becoming broken pages.
 export async function comicToEpub(entries: { name: string; read: () => Promise<Uint8Array> }[], title: string, author?: string): Promise<Uint8Array> {
-  const pages = entries
-    .filter((e) => !/(^|\/)(__MACOSX|\.)/.test(e.name) && IMAGE_TYPES[e.name.split(".").pop()!.toLowerCase()])
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  if (!pages.length) throw new Error("no images");
+  const candidates = entries
+    .filter((e) => !/(^|\/)(__MACOSX|\.)/.test(e.name) && !NOT_PAGES.test(e.name))
+    .sort((a, b) => natural(folder(a.name), folder(b.name)) || Number(isCover(b.name)) - Number(isCover(a.name)) || natural(a.name, b.name));
   const images: EpubFile[] = [];
-  for (const [i, p] of pages.entries()) {
-    const ext = p.name.split(".").pop()!.toLowerCase();
-    images.push({ href: `img/${String(i + 1).padStart(4, "0")}.${ext}`, type: IMAGE_TYPES[ext], data: await p.read(), cover: i === 0 });
+  for (const entry of candidates) {
+    const data = await entry.read().catch(() => undefined);
+    const type = data && imageType(data);
+    if (!data || !type) continue;
+    images.push({ href: `img/${String(images.length + 1).padStart(4, "0")}.${IMAGE_EXT[type]}`, type, data, cover: images.length === 0 });
   }
+  if (!images.length) throw new Error("no images");
   const chapters = images.map((img, i) => ({ title: `Page ${i + 1}`, body: `<div class="page"><img src="${img.href}" alt="Page ${i + 1}"/></div>` }));
   return buildEpub({ title, author, lang: "und", css: COMIC_CSS }, chapters, images);
 }

@@ -1,4 +1,5 @@
 import { Headphones, Search } from "lucide-react";
+import { Toast, type ToastKind } from "../../components/Toast";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../../components/ConfirmDialog";
 import type { Anchor } from "../../lib/anchor";
@@ -35,7 +36,7 @@ export function ReaderView(props: Props) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [editing, setEditing] = useState<Annotation>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{ kind: ToastKind; text: string }>();
   const [lookup, setLookup] = useState<string>();
   const [sharing, setSharing] = useState<{ quote: string; location?: string }>();
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -69,11 +70,11 @@ export function ReaderView(props: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [finding, onClose]);
   // Listening counts as reading for the timer, even with no input
-  const player = useReadAloud(doc.id, textRef, session.touch, setMessage);
+  const player = useReadAloud(doc.id, textRef, session.touch, (text) => setMessage({ kind: "warning", text }));
 
   useEffect(() => {
-    listAnnotations(doc.id).then(setAnnotations, () => setMessage("Highlights could not be loaded."));
-    listBookmarks(doc.id).then(setBookmarks, () => setMessage("Bookmarks could not be loaded."));
+    listAnnotations(doc.id).then(setAnnotations, () => setMessage({ kind: "error", text: "Highlights could not be loaded." }));
+    listBookmarks(doc.id).then(setBookmarks, () => setMessage({ kind: "error", text: "Bookmarks could not be loaded." }));
   }, [doc.id]);
 
   async function addBookmark(name: string) {
@@ -82,16 +83,16 @@ export function ReaderView(props: Props) {
     try {
       await saveBookmark(b);
       setBookmarks((list) => [...list, b]);
-      setMessage("Bookmark saved.");
+      setMessage({ kind: "success", text: "Bookmark saved." });
     } catch {
-      setMessage("Could not save. Your device storage may be full.");
+      setMessage({ kind: "error", text: "Could not save. Your device storage may be full." });
     }
   }
 
   async function removeBookmark(id: string) {
     const b = bookmarks.find((x) => x.id === id);
     if (!b || !(await confirmDanger(`Delete the bookmark “${b.name}”?`, "It's removed from this device and, at the next sync, from your other devices."))) return;
-    deleteBookmark(id).then(() => setBookmarks((list) => list.filter((b) => b.id !== id)), () => setMessage("Could not delete."));
+    deleteBookmark(id).then(() => setBookmarks((list) => list.filter((b) => b.id !== id)), () => setMessage({ kind: "error", text: "Could not delete." }));
   }
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export function ReaderView(props: Props) {
       await saveAnnotation(a);
       setAnnotations((list) => [...list.filter((x) => x.id !== a.id), a]);
     } catch {
-      setMessage("Could not save. Your device storage may be full.");
+      setMessage({ kind: "error", text: "Could not save. Your device storage may be full." });
     }
   }
 
@@ -123,9 +124,9 @@ export function ReaderView(props: Props) {
     if (!selection) return;
     try {
       await navigator.clipboard.writeText(citation(doc, selection.anchor));
-      setMessage("Quote copied with source.");
+      setMessage({ kind: "success", text: "Quote copied with source." });
     } catch {
-      setMessage("Copy is not available here.");
+      setMessage({ kind: "warning", text: "Copy is not available here." });
     }
     selection.clear();
     setSelection(null);
@@ -184,7 +185,7 @@ export function ReaderView(props: Props) {
           onDelete={(a) =>
             deleteAnnotation(a.id).then(
               () => setAnnotations((list) => list.filter((x) => x.id !== a.id)),
-              () => setMessage("Could not delete."),
+              () => setMessage({ kind: "error", text: "Could not delete." }),
             )
           }
           onClose={() => setEditing(undefined)}
@@ -196,7 +197,7 @@ export function ReaderView(props: Props) {
       {finding && <FindBar docId={doc.id} bridge={textRef} scanned={doc.scanned} focusSignal={findFocus} onClose={() => setFinding(false)} />}
       <ReadingTimer docId={doc.id} session={session} />
       <ReadAloudBar player={player} location={here?.label} chapters={doc.format === "epub"} />
-      {message && <div className="toast info" role="status">{message}</div>}
+      {message && <Toast kind={message.kind}>{message.text}</Toast>}
     </>
   );
 }

@@ -16,7 +16,16 @@
       .splash-mark img { width: 112px; height: 112px; border-radius: 28px; animation: splash-in 0.7s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
       .splash-flash { position: absolute; inset: -8px; border-radius: 50%; border: 3px solid #7c6cf0; opacity: 0; animation: splash-flash 0.85s ease 0.2s both; }
       .splash-word { display: flex; gap: 0.16em; margin: 0; font-family: system-ui, -apple-system, Roboto, "Noto Sans", sans-serif; font-size: 22px; font-weight: 650; color: #1b1b2f; }
-      .splash-word span { display: block; animation: splash-letter 0.5s cubic-bezier(0.2, 0.85, 0.2, 1) both; animation-delay: calc(0.45s + (var(--i) * 0.07s)); }
+      .splash-word span { display: block; animation: splash-letter 0.5s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
+      /* Delays live here, not in style="" attributes: a release build hashes this sheet into the CSP, which then blocks inline styles */
+      .splash-word span:nth-child(1) { animation-delay: 0.45s; }
+      .splash-word span:nth-child(2) { animation-delay: 0.52s; }
+      .splash-word span:nth-child(3) { animation-delay: 0.59s; }
+      .splash-word span:nth-child(4) { animation-delay: 0.66s; }
+      .splash-word span:nth-child(5) { animation-delay: 0.73s; }
+      .splash-word span:nth-child(6) { animation-delay: 0.80s; }
+      .splash-word span:nth-child(7) { animation-delay: 0.87s; }
+      .splash-word span:nth-child(8) { animation-delay: 0.94s; }
       html[data-theme="dark"] .splash-word { color: #ececf3; }
       @keyframes splash-in { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: scale(1); } }
       @keyframes splash-flash { from { opacity: 0.65; transform: scale(0.75); } to { opacity: 0; transform: scale(1.4); } }
@@ -36,7 +45,7 @@
           <span class="splash-flash"></span>
           <img src="/lumaread-ico.jpeg" alt="" width="112" height="112" />
         </div>
-        <p class="splash-word" aria-label="LumaRead"><span style="--i:0">L</span><span style="--i:1">u</span><span style="--i:2">m</span><span style="--i:3">a</span><span style="--i:4">R</span><span style="--i:5">e</span><span style="--i:6">a</span><span style="--i:7">d</span></p>
+        <p class="splash-word" aria-label="LumaRead"><span>L</span><span>u</span><span>m</span><span>a</span><span>R</span><span>e</span><span>a</span><span>d</span></p>
       </div>
     </div>
     <div id="root"></div>

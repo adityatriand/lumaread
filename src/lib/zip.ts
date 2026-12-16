@@ -29,6 +29,7 @@ export function readZip(zip: Bytes): ZipEntry[] {
   const entries: ZipEntry[] = [];
   for (let n = 0; n < count; n++) {
     if (u32(zip, at) !== 0x02014b50) throw new Error("Damaged ZIP archive");
+    if (u16(zip, at + 8) & 1) throw new Error("encrypted"); // general-purpose flag bit 0: password-protected entry
     const method = u16(zip, at + 10);
     const size = u32(zip, at + 20);
     const nameLen = u16(zip, at + 28);

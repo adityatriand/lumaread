@@ -67,9 +67,38 @@ fn share_image<R: Runtime>(app: tauri::AppHandle<R>, payload: ShareImage) -> Res
     }
 }
 
+/// Android stops asking for notifications after two refusals (and macOS after one), so the way back is the system
+/// page for LumaRead's notifications, opened for the reader.
+#[tauri::command]
+fn open_notification_settings<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        return app
+            .state::<Handle<R>>()
+            .0
+            .run_mobile_plugin::<()>("openNotificationSettings", ())
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        return std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "Open System Settings → Notifications → LumaRead.".to_string());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
+    {
+        let _ = app;
+        Err("Turn on notifications for LumaRead in the system settings.".into())
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("quoteshare")
-        .invoke_handler(tauri::generate_handler![share_image, install_apk])
+        .invoke_handler(tauri::generate_handler![share_image, install_apk, open_notification_settings])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {

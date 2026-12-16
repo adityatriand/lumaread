@@ -1,4 +1,5 @@
 import { Download, Plus } from "lucide-react";
+import { Toast, type ToastKind } from "../../components/Toast";
 import { useEffect, useMemo, useState } from "react";
 import type { Anchor } from "../../lib/anchor";
 import { deleteAnnotation, listAnnotations, saveAnnotation, type Annotation } from "../../lib/db";
@@ -22,13 +23,13 @@ export function NotebookPage({ items, onOpenAt }: Props) {
   const [tab, setTab] = useState<Tab>("highlights");
   const [docId, setDocId] = useState("");
   const [editing, setEditing] = useState<Annotation>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{ kind: ToastKind; text: string }>();
   const [sharing, setSharing] = useState<Annotation>();
 
   const byId = useMemo(() => new Map(items.map((i) => [i.doc.id, i])), [items]);
 
   useEffect(() => {
-    listAnnotations().then(setAnnotations, () => setMessage("Your notebook could not be loaded."));
+    listAnnotations().then(setAnnotations, () => setMessage({ kind: "error", text: "Your notebook could not be loaded." }));
   }, []);
 
   const inScope = annotations.filter((a) => byId.has(a.docId) && (!docId || a.docId === docId));
@@ -48,9 +49,9 @@ export function NotebookPage({ items, onOpenAt }: Props) {
       .sort((x, y) => x.doc.title.localeCompare(y.doc.title) || x.annotation.createdAt - y.annotation.createdAt);
     const name = `lumaread-notes-${new Date().toISOString().slice(0, 10)}.${kind}`;
     try {
-      if (await saveTextFile(name, kind === "md" ? toMarkdown(rows) : toCsv(rows))) setMessage(`Exported ${rows.length} items.`);
+      if (await saveTextFile(name, kind === "md" ? toMarkdown(rows) : toCsv(rows))) setMessage({ kind: "success", text: `Exported ${rows.length} items.` });
     } catch {
-      setMessage("Export failed. Try another location.");
+      setMessage({ kind: "error", text: "Export failed. Try another location." });
     }
   }
 
@@ -130,7 +131,7 @@ export function NotebookPage({ items, onOpenAt }: Props) {
           onSave={(a) => {
             // A new document note with no text isn't worth keeping
             if (!a.anchor && !a.note) return;
-            persist({ ...a, updatedAt: Date.now(), version: a.version + 1 }).catch(() => setMessage("Could not save."));
+            persist({ ...a, updatedAt: Date.now(), version: a.version + 1 }).catch(() => setMessage({ kind: "error", text: "Could not save." }));
           }}
           onDelete={(a) => deleteAnnotation(a.id).then(() => setAnnotations((list) => list.filter((x) => x.id !== a.id)))}
           onClose={() => setEditing(undefined)}
@@ -146,7 +147,7 @@ export function NotebookPage({ items, onOpenAt }: Props) {
           onClose={() => setSharing(undefined)}
         />
       )}
-      {message && <div className="toast info" role="status" onClick={() => setMessage(undefined)}>{message}</div>}
+      {message && <Toast kind={message.kind} onDismiss={() => setMessage(undefined)}>{message.text}</Toast>}
     </div>
   );
 }
