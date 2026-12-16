@@ -6,6 +6,7 @@ Allows sharing a quote card image through the system share sheet.
 
 - `allow-share-image`
 - `allow-install-apk`
+- `allow-open-notification-settings`
 
 ## Permission Table
 
@@ -38,6 +39,32 @@ Enables the install_apk command without any pre-configured scope.
 <td>
 
 Denies the install_apk command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`quoteshare:allow-open-notification-settings`
+
+</td>
+<td>
+
+Enables the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`quoteshare:deny-open-notification-settings`
+
+</td>
+<td>
+
+Denies the open_notification_settings command without any pre-configured scope.
 
 </td>
 </tr>

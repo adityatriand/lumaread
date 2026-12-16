@@ -1,7 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { Toast } from "../../components/Toast";
+import { askToNotify, canNotify, notifyIfAway, openNotificationSettings } from "../../lib/notify";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronRight, Download, Folder, Landmark } from "lucide-react";
+import { ChevronRight, Download, Folder, Landmark, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { patchDoc } from "../../lib/db";
 import { formatSize, timeAgo } from "../../lib/format";
@@ -87,7 +89,7 @@ function HitRow({ hit, busy, progress, onDownload }: { hit: CatalogHit; busy?: s
       <BookCover title={hit.title} cover={hit.cover} />
       <span>
         <strong>{hit.title}</strong>
-        {hit.author && <span className="muted small">{hit.author}</span>}
+        {(hit.author || hit.size) && <span className="muted small">{[hit.author, hit.size && formatSize(hit.size)].filter(Boolean).join(" · ")}</span>}
         {hit.blurb && <span className="muted small hit-blurb">{hit.blurb}</span>}
         {busy === hit.id && <DownloadProgress progress={progress} />}
       </span>
@@ -114,19 +116,6 @@ function failText(e: unknown) {
   return "Couldn't download that link.";
 }
 
-function notifyReady(title: string) {
-  if (typeof Notification === "undefined") return;
-  const show = () => {
-    try {
-      new Notification("Download complete", { body: `${title} is ready to read offline.` });
-    } catch {
-      // The in-app line is the fallback when the webview has no notifications.
-    }
-  };
-  if (Notification.permission === "granted") show();
-  else if (Notification.permission === "default") void Notification.requestPermission().then((p) => p === "granted" && show());
-}
-
 export function DownloaderPage({ onImported }: { onImported: () => void }) {
   const [folder, setFolder] = useState("");
   const [opts, setOpts] = useState(loadOpts);
@@ -138,6 +127,16 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
   const [hits, setHits] = useState<CatalogHit[]>([]);
   const [history, setHistory] = useState(loadHistory);
   const [toast, setToast] = useState<{ ok: boolean; text: string }>();
+  const [notifyBlocked, setNotifyBlocked] = useState(false);
+
+  // "Notify" is on but the system says no: show how to allow it, and look again when the reader comes back from Settings
+  useEffect(() => {
+    if (!opts.notify) return setNotifyBlocked(false);
+    const look = () => void canNotify().then((ok) => setNotifyBlocked(!ok));
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [opts.notify]);
   const [progress, setProgress] = useState<Progress>();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<string>();
@@ -186,6 +185,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
   }
 
   async function save(link: string, hit?: CatalogHit) {
+    if (opts.notify) void askToNotify(); // now, while the reader is here, so the "done" note can show later from the background
     setBusy(hit?.id ?? "link");
     setError(undefined);
     setMessage(undefined);
@@ -202,7 +202,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
       const title = opts.metadata ? doc.title : hit?.title || doc.title;
       remember({ title, author: hit?.author || doc.author || "", cover: opts.metadata ? hit?.cover || doc.cover || "" : hit?.cover || "", ok: true });
       setToast({ ok: true, text: `“${title}” is in your library.` });
-      if (opts.notify) notifyReady(title);
+      if (opts.notify) void notifyIfAway("Download complete", `${title} is ready to read offline.`);
       setMessage(`“${title}” is in your library and saved to the download folder.`);
       if (!hit) setUrl("");
       onImported();
@@ -210,6 +210,7 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
       const text = failText(err);
       setError(text);
       setToast({ ok: false, text });
+      if (opts.notify) void notifyIfAway("Download failed", `${fallback}: ${text}`);
       remember({ title: fallback, author: hit?.author || "", cover: hit?.cover || "", ok: false, error: text });
     } finally {
       unlisten?.();
@@ -448,14 +449,20 @@ export function DownloaderPage({ onImported }: { onImported: () => void }) {
             <strong>Notify when download is complete</strong>
             <span className="muted small">Show a notification when a book is ready.</span>
           </span>
-          <button type="button" className="switch" role="switch" aria-checked={opts.notify} aria-label="Notify when download is complete" onClick={() => storeOpts({ ...opts, notify: !opts.notify })} />
+          <button type="button" className="switch" role="switch" aria-checked={opts.notify} aria-label="Notify when download is complete" onClick={() => (!opts.notify && void askToNotify().then((ok) => setNotifyBlocked(!ok)), storeOpts({ ...opts, notify: !opts.notify }))} />
         </div>
+        {notifyBlocked && (
+          <div className="notify-blocked" role="status">
+            <TriangleAlert size={16} aria-hidden="true" />
+            <span className="small">Notifications are off for LumaRead, so a finished download only shows here. Allow them in your device's settings.</span>
+            <button type="button" className="button" onClick={openNotificationSettings}>Open settings</button>
+          </div>
+        )}
       </section>
       {toast && (
-        <div className={toast.ok ? "toast info" : "toast"} role={toast.ok ? "status" : "alert"}>
+        <Toast kind={toast.ok ? "success" : "error"} onDismiss={() => setToast(undefined)}>
           <p>{toast.text}</p>
-          <button type="button" onClick={() => setToast(undefined)}>Dismiss</button>
-        </div>
+        </Toast>
       )}
     </div>
   );

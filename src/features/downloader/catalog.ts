@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export interface CatalogHit { id: string; title: string; author: string; cover: string; blurb: string }
+export interface CatalogHit { id: string; title: string; author: string; cover: string; blurb: string; size?: number | null }
 
 export type CatalogId = "gutenberg" | "archive" | "comics";
 

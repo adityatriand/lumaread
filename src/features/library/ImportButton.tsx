@@ -1,4 +1,5 @@
 import { Upload } from "lucide-react";
+import { Toast } from "../../components/Toast";
 import { useState } from "react";
 import { importFile } from "./importFile";
 
@@ -42,10 +43,9 @@ export function ImportButton({ onImported }: Props) {
         />
       </label>
       {errors.length > 0 && (
-        <div className="toast" role="alert">
+        <Toast kind="error" onDismiss={() => setErrors([])}>
           {errors.map((msg) => <p key={msg}>{msg}</p>)}
-          <button onClick={() => setErrors([])}>Dismiss</button>
-        </div>
+        </Toast>
       )}
     </>
   );

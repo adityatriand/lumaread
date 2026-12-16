@@ -32,6 +32,18 @@ class ShareImageArgs {
 
 @TauriPlugin
 class QuoteSharePlugin(private val activity: Activity) : Plugin(activity) {
+    // LumaRead's own notification page; Android 7 and older only have the app's details page
+    @Command
+    fun openNotificationSettings(invoke: Invoke) {
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+        }
+        activity.startActivity(intent)
+        invoke.resolve()
+    }
+
     @Command
     fun installApk(invoke: Invoke) {
         val args = try {

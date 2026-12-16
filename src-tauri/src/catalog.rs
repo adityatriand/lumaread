@@ -16,6 +16,7 @@ pub struct CatalogHit {
     author: String,
     cover: String,
     blurb: String,
+    size: Option<u64>, // bytes of the file a download would fetch, when the catalog says
 }
 
 #[tauri::command]
@@ -85,7 +86,7 @@ async fn search_gutenberg(query: &str) -> Result<Vec<CatalogHit>, String> {
     let url = Url::parse_with_params("https://www.gutenberg.org/ebooks/search.opds/", [("query", query)]).map_err(|_| "Couldn't search.".to_string())?;
     let xml = String::from_utf8(get_bytes(url).await?).map_err(|_| "The catalog response could not be read.".to_string())?;
     let mut hits = gutenberg_hits(&xml);
-    attach_gutenberg_blurbs(&mut hits).await;
+    attach_gutenberg_details(&mut hits).await;
     Ok(hits)
 }
 
@@ -111,27 +112,38 @@ fn gutenberg_entry(entry: &str) -> Option<CatalogHit> {
     }
     let author = xml_text(entry, "content").unwrap_or_default();
     let cover = format!("https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.small.jpg");
-    Some(CatalogHit { id: id.to_string(), title, author, cover, blurb: String::new() })
+    Some(CatalogHit { id: id.to_string(), title, author, cover, blurb: String::new(), size: None })
 }
 
-async fn attach_gutenberg_blurbs(hits: &mut [CatalogHit]) {
+async fn attach_gutenberg_details(hits: &mut [CatalogHit]) {
     if hits.is_empty() {
         return;
     }
-    // The search feed has no summary. Each book's OPDS page does, and they have to load together.
-    let futs: Vec<Pin<Box<dyn Future<Output = Option<String>> + Send>>> =
-        hits.iter().map(|hit| Box::pin(gutenberg_blurb(hit.id.clone())) as Pin<Box<dyn Future<Output = Option<String>> + Send>>).collect();
-    for (hit, blurb) in hits.iter_mut().zip(join_all(futs).await) {
+    // The search feed has no summary or size. Each book's OPDS page has both, and they have to load together.
+    type Details = Option<(Option<String>, Option<u64>)>;
+    let futs: Vec<Pin<Box<dyn Future<Output = Details> + Send>>> =
+        hits.iter().map(|hit| Box::pin(gutenberg_details(hit.id.clone())) as Pin<Box<dyn Future<Output = Details> + Send>>).collect();
+    for (hit, details) in hits.iter_mut().zip(join_all(futs).await) {
+        let Some((blurb, size)) = details else { continue };
         if let Some(blurb) = blurb {
             hit.blurb = blurb;
         }
+        hit.size = size;
     }
 }
 
-async fn gutenberg_blurb(id: String) -> Option<String> {
+async fn gutenberg_details(id: String) -> Option<(Option<String>, Option<u64>)> {
     let url = Url::parse(&format!("https://www.gutenberg.org/ebooks/{id}.opds")).ok()?;
     let bytes = read_body(url, Some(Duration::from_secs(8))).await.ok()?;
-    summary_text(&String::from_utf8(bytes).ok()?)
+    let xml = String::from_utf8(bytes).ok()?;
+    Some((summary_text(&xml), epub_length(&xml, &id)))
+}
+
+// The size of the EPUB gutenberg_link downloads, from its acquisition link's length attribute
+fn epub_length(xml: &str, id: &str) -> Option<u64> {
+    let href = format!("/ebooks/{id}.epub3.images\"");
+    let link = xml.split("<link").find(|link| link.contains(&href))?;
+    link.split("length=\"").nth(1)?.split('"').next()?.parse().ok()
 }
 
 fn summary_text(xml: &str) -> Option<String> {
@@ -224,9 +236,25 @@ async fn search_archive(query: &str, comic: bool) -> Result<Vec<CatalogHit>, Str
         let author = string_field(doc.get("creator")).unwrap_or_default();
         let blurb = string_field(doc.get("description")).map(|text| clip_blurb(&text)).unwrap_or_default();
         let cover = format!("https://archive.org/services/img/{id}");
-        hits.push(CatalogHit { id: id.to_string(), title, author, cover, blurb });
+        hits.push(CatalogHit { id: id.to_string(), title, author, cover, blurb, size: None });
     }
+    attach_archive_sizes(&mut hits, comic).await;
     Ok(hits)
+}
+
+// The search API has no per-file size; each item's metadata does. Loaded together, like Gutenberg's details.
+async fn attach_archive_sizes(hits: &mut [CatalogHit], comic: bool) {
+    let futs: Vec<Pin<Box<dyn Future<Output = Option<u64>> + Send>>> =
+        hits.iter().map(|hit| Box::pin(archive_size(hit.id.clone(), comic)) as Pin<Box<dyn Future<Output = Option<u64>> + Send>>).collect();
+    for (hit, size) in hits.iter_mut().zip(join_all(futs).await) {
+        hit.size = size;
+    }
+}
+
+async fn archive_size(id: String, comic: bool) -> Option<u64> {
+    let url = Url::parse(&format!("https://archive.org/metadata/{id}")).ok()?;
+    let meta: Value = serde_json::from_slice(&read_body(url, Some(Duration::from_secs(8))).await.ok()?).ok()?;
+    archive_pick(&meta, comic)?.1
 }
 
 async fn archive_link(id: &str, comic: bool) -> Result<String, String> {
@@ -261,9 +289,15 @@ fn archive_file(meta: &Value, id: &str, comic: bool) -> Result<String, String> {
         return Err("This book isn't free to download.".into());
     }
     let missing = if comic { "That comic has no CBZ, CBR or PDF." } else { "That book has no EPUB or PDF." };
-    let files = meta.get("files").and_then(|v| v.as_array()).ok_or(missing)?;
-    let mut best: Option<(u8, &str)> = None;
-    for file in files {
+    let (name, _) = archive_pick(meta, comic).ok_or(missing)?;
+    let encoded = name.split('/').map(encode_segment).collect::<Vec<_>>().join("/");
+    Ok(format!("https://archive.org/download/{id}/{encoded}"))
+}
+
+// The file a download takes (best-ranked, not private) and its size; Archive sends sizes as strings
+fn archive_pick(meta: &Value, comic: bool) -> Option<(&str, Option<u64>)> {
+    let mut best: Option<(u8, &str, Option<u64>)> = None;
+    for file in meta.get("files")?.as_array()? {
         if file.get("private").and_then(|v| v.as_str()) == Some("true") {
             continue;
         }
@@ -271,12 +305,11 @@ fn archive_file(meta: &Value, id: &str, comic: bool) -> Result<String, String> {
         let format = file.get("format").and_then(|v| v.as_str()).unwrap_or("");
         let Some(rank) = file_rank(name, format, comic) else { continue };
         if best.is_none_or(|b| rank < b.0) {
-            best = Some((rank, name));
+            let size = file.get("size").and_then(|v| v.as_str().and_then(|s| s.parse().ok()).or_else(|| v.as_u64()));
+            best = Some((rank, name, size));
         }
     }
-    let name = best.map(|(_, name)| name).ok_or(missing)?;
-    let encoded = name.split('/').map(encode_segment).collect::<Vec<_>>().join("/");
-    Ok(format!("https://archive.org/download/{id}/{encoded}"))
+    best.map(|(_, name, size)| (name, size))
 }
 
 fn file_rank(name: &str, format: &str, comic: bool) -> Option<u8> {
@@ -378,7 +411,8 @@ fn custom_hits(value: &Value) -> Vec<CatalogHit> {
             .find_map(|key| item.get(*key).and_then(|v| v.as_str()))
             .map(clip_blurb)
             .unwrap_or_default();
-        hits.push(CatalogHit { id: file.to_string(), title: title.to_string(), author, cover, blurb });
+        let size = item.get("size").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+        hits.push(CatalogHit { id: file.to_string(), title: title.to_string(), author, cover, blurb, size });
         if hits.len() == 20 {
             break;
         }
@@ -389,6 +423,14 @@ fn custom_hits(value: &Value) -> Vec<CatalogHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gutenberg_size_is_the_downloaded_epub() {
+        let xml = r#"<link type="application/epub+zip" length="609138" href="https://www.gutenberg.org/ebooks/1342.epub.noimages"/>
+            <link type="application/epub+zip" length="24712345" href="https://www.gutenberg.org/ebooks/1342.epub3.images"/>"#;
+        assert_eq!(epub_length(xml, "1342"), Some(24712345));
+        assert_eq!(epub_length(xml, "84"), None);
+    }
 
     #[test]
     fn query_drops_operators() {

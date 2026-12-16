@@ -36,4 +36,11 @@ describe("zip", () => {
   it("rejects files that aren't ZIP archives", () => {
     expect(() => readZip(text("not a zip at all, just text"))).toThrow(/Not a ZIP/);
   });
+
+  it("refuses password-protected entries instead of reading garbage", () => {
+    const zip = writeZip([{ name: "page.jpg", data: text("x") }]);
+    const central = zip.findIndex((_, i) => zip[i] === 0x50 && zip[i + 1] === 0x4b && zip[i + 2] === 0x01 && zip[i + 3] === 0x02);
+    zip[central + 8] |= 1;
+    expect(() => readZip(zip)).toThrow("encrypted");
+  });
 });

@@ -55,4 +55,31 @@ describe("TXT / Markdown / CBZ to EPUB", () => {
     expect(f["OEBPS/c0002.xhtml"]).toContain('<img src="img/0002.png" alt="Page 2"/>');
     await expect(cbzToEpub(writeZip([{ name: "a.txt", data: text("x") }]), "Empty")).rejects.toThrow("no images");
   });
+
+  it("finds comic pages by their bytes, not their names", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const cbz = writeZip([
+      { name: "ComicInfo.xml", data: text("<ComicInfo/>") },
+      { name: "p01", data: png }, // no extension
+      { name: "p02.png", data: jpeg }, // misnamed
+      { name: "p03.jpg", data: new Uint8Array() }, // empty
+      { name: "p04.jpg", data: text("not an image") },
+    ]);
+    const f = await files(await cbzToEpub(cbz, "Comic"));
+    expect(Object.keys(f).filter((n) => n.startsWith("OEBPS/img/"))).toEqual(["OEBPS/img/0001.png", "OEBPS/img/0002.jpg"]);
+    expect(f["OEBPS/content.opf"]).toContain('href="img/0002.jpg" media-type="image/jpeg"');
+  });
+
+  it("opens each folder with its cover", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const cbz = writeZip([
+      { name: "001.png", data: png },
+      { name: "cover.jpg", data: jpeg },
+      { name: "002.png", data: png },
+    ]);
+    const f = await files(await cbzToEpub(cbz, "Comic"));
+    expect(Object.keys(f).filter((n) => n.startsWith("OEBPS/img/"))).toEqual(["OEBPS/img/0001.jpg", "OEBPS/img/0002.png", "OEBPS/img/0003.png"]);
+  });
 });

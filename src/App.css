@@ -9,6 +9,9 @@
   --accent-soft: #ededfc;
   --on-accent: #ffffff;
   --danger: #b42318;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #5b5bd6;
   --shadow: 0 1px 2px rgb(20 20 50 / 0.04), 0 4px 16px rgb(20 20 50 / 0.04);
   --radius: 14px;
   color-scheme: light; /* native controls (radios, selects, scrollbars) match the light default */
@@ -38,6 +41,9 @@
   --accent-soft: #2a2a4a;
   --on-accent: #121218;
   --danger: #f97066;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #a5a5f5;
   --shadow: none;
   --chart: #7c7cec;
   --chart-track: #2b2b47;
@@ -57,6 +63,9 @@
     --accent-soft: #2a2a4a;
     --on-accent: #121218;
     --danger: #f97066;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --info: #a5a5f5;
     --shadow: none;
     --chart: #7c7cec;
     --chart-track: #2b2b47;
@@ -164,6 +173,10 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 :root[data-theme="dark"] .source-status { color: #86efac; background: #14301f; }
 :root[data-theme="dark"] .source-mark-archive { background: #334155; }
 .option-list { display: grid; gap: 16px; }
+.notify-blocked { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.notify-blocked > svg { color: var(--warning); flex: none; }
+.notify-blocked > span { flex: 1; min-width: 0; }
+@media (max-width: 640px) { .notify-blocked { flex-wrap: wrap; } .notify-blocked > .button { margin-left: 26px; } }
 /* :not(.cover): a placeholder cover is a span too, and must keep its size */
 .option-row > span, .hit-row > span:not(.cover) { display: grid; flex: 1; min-width: 0; }
 .switch { width: 44px; height: 26px; min-height: 26px; padding: 0; border: 0; border-radius: 999px; background: var(--border); position: relative; flex: none; }
@@ -219,8 +232,17 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .count { font-size: 0.75rem; color: var(--muted); margin-left: 2px; }
 
-.toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: min(420px, calc(100% - 32px)); background: var(--surface); color: var(--danger); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 16px; display: grid; gap: 6px; }
-.toast button { justify-self: end; color: var(--text); min-height: 32px; }
+.toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: min(420px, calc(100% - 32px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--tone); border-radius: 12px; box-shadow: 0 8px 28px rgb(20 20 50 / 0.16); padding: 12px 16px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: start; }
+.toast.success { --tone: var(--success); }
+.toast.error { --tone: var(--danger); }
+.toast.warning { --tone: var(--warning); }
+.toast.info { --tone: var(--info); }
+.toast-icon { color: var(--tone); margin-top: 1px; }
+.toast-body { display: grid; gap: 4px; min-width: 0; }
+.toast-body p { margin: 0; }
+.toast-actions { grid-column: 2; display: flex; justify-content: flex-end; gap: 8px; }
+.toast button { color: var(--text); min-height: 32px; }
+.toast-actions button:first-child:not(:last-child) { color: var(--tone); font-weight: 600; }
 .alert { color: var(--danger); padding: 16px; }
 
 /* Reading preferences */
@@ -400,7 +422,6 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .danger-button { display: inline-flex; align-items: center; gap: 6px; color: var(--danger); border-color: transparent; background: none; }
-.toast.info { color: var(--text); }
 
 /* Notebook */
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -498,7 +519,7 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 12px; }
 .stat { display: grid; gap: 2px; background: var(--surface-2); border-radius: 12px; padding: 12px 14px; }
 .stat strong { font-size: 1.35rem; }
-.progress-detail { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
+.progress-detail { display: flex; align-items: center; gap: 16px; margin: 8px 0; width: 100%; }
 .progress-detail .progress { flex: 1; height: 10px; border-radius: 5px; background: var(--chart-track); }
 .progress-detail .progress > span { background: var(--chart); }
 .card > p.muted + p.muted { margin-top: -6px; }
@@ -544,6 +565,8 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 760px) {
   .settings-shortcuts, .theme-cards { grid-template-columns: 1fr; }
   .info-card { flex-wrap: wrap; }
+  /* The chip would squeeze the text into a one-word column; on a phone it takes its own line */
+  .storage-chip { flex-basis: 100%; margin-left: 0; white-space: normal; }
 }
 
 /* PDF page colour: canvases can't take a text colour. Sepia multiplies the page over the paper colour (white paper
