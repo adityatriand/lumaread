@@ -25,6 +25,7 @@ const RENDITION: Record<Layout, object> = {
 };
 
 const PAGE_CHARS = 1600; // about one printed paperback page
+const PRELOAD_PAGES = 3; // comic pages kept loaded ahead and behind in Scroll and Swipe (a fit-width page is ~1.5 widths tall)
 
 // EPUB content is untrusted: no script of the book's may run, whatever the frame's sandbox allows.
 // base-uri 'self': epub.js sets each chapter's <base> to its own (same-origin) URL so relative images and styles resolve
@@ -172,7 +173,11 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
     const chapterNames = new Map<string, string>(); // spine href → TOC label
     // allowScriptedContent only lifts the sandbox flag: WebKit (macOS app) runs no event listeners in a frame without
     // it, so selection, links and keys were dead there. The book's own scripts stay blocked by BOOK_CSP and the app CSP.
-    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], ...(comic && layout === "spread" && { layout: "pre-paginated" }), allowScriptedContent: true });
+    // Comic pages are tall images. epub.js's continuous manager loads the next section only 500px ahead and unloads
+    // anything further than that behind, so turning the distance up preloads (and keeps) pages either side.
+    const width = viewRef.current!.clientWidth;
+    const preload = comic && layout !== "spread" && { offset: Math.round(PRELOAD_PAGES * (layout === "horizontal" ? width : width * 1.5)) };
+    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], ...(comic && layout === "spread" && { layout: "pre-paginated" }), ...preload, allowScriptedContent: true });
     renditionRef.current = rendition;
     // Every navigation (chapter picker, links inside the book, reopening) goes through display()
     const display = rendition.display.bind(rendition) as (target?: string | number) => Promise<void>;
