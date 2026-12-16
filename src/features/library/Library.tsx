@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Select } from "../../components/Select";
-import type { DocMeta } from "../../lib/db";
+import { isComic, type DocMeta } from "../../lib/db";
 import { DocRow } from "./DocRow";
 import { ManageShelvesDialog } from "./ManageShelvesDialog";
 import { ImportButton } from "./ImportButton";
@@ -22,10 +22,10 @@ interface Props {
 
 const FORMATS: { label: string; match?: (d: DocMeta) => boolean }[] = [
   { label: "All" },
-  { label: "EPUB", match: (d) => d.format === "epub" && !d.source },
+  { label: "E-books", match: (d) => d.format === "epub" && (!d.source || ["fb2", "mobi", "azw3"].includes(d.source)) },
   { label: "PDF", match: (d) => d.format === "pdf" },
-  { label: "Comics", match: (d) => d.source === "cbz" },
-  { label: "Text", match: (d) => d.source === "txt" || d.source === "md" },
+  { label: "Comics", match: isComic },
+  { label: "Text", match: (d) => d.source === "txt" || d.source === "md" || d.source === "html" },
 ];
 
 type Status = "all" | "reading" | "unread" | "finished";

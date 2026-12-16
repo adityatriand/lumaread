@@ -33,9 +33,9 @@ Read EPUB and PDF, highlight, take notes, look words up, translate, listen, and 
 ### Library
 | | |
 | :-- | :-- |
-| 📥 **Import** | EPUB and PDF, plus CBZ comics, TXT and Markdown (converted to EPUB on import, so highlights, search, read aloud and sync work on them too). Format is checked from file contents, duplicates are caught by SHA-256, files up to 200 MB, cover thumbnails |
+| 📥 **Import** | EPUB and PDF, plus MOBI/AZW3 (without DRM), FB2, comics (CBZ, CBR, CB7, CBT), TXT, Markdown and HTML (converted to EPUB on import, so highlights, search, read aloud and sync work on them too). Format is checked from file contents, duplicates are caught by SHA-256, files up to 200 MB, cover thumbnails |
 | 🏷️ **Details** | Titles and authors from metadata or from `Title - Author` file names, editable afterwards |
-| 🏠 **Home & Library** | Continue reading, recent files; format tabs (EPUB, PDF, Comics, Text), filter by shelf and status, sort by recent, added, title, author or progress |
+| 🏠 **Home & Library** | Continue reading, recent files; format tabs (E-books, PDF, Comics, Text), filter by shelf and status, sort by recent, added, title, author or progress |
 | 🗂️ **Shelves** | Put books on your own shelves from a book's menu; rename or delete shelves under Manage shelves |
 
 ### Reading
@@ -223,6 +223,8 @@ LumaRead stands on these open projects (also listed in the app under Settings �
 | :-- | :-- | :-- |
 | PDF rendering | PDF.js — Mozilla | Apache-2.0 |
 | EPUB rendering | epub.js — FuturePress | BSD-2-Clause |
+| MOBI, AZW3 and FB2 import | foliate-js — John Factotum | MIT |
+| CBR, CB7 and CBT import | libarchive.js — Nika Begiashvili; libarchive | MIT; BSD-2-Clause |
 | Text recognition (OCR) | Tesseract & tesseract.js, Indonesian and English data | Apache-2.0 |
 | Offline translation | Bergamot translator & Firefox Translations models — Mozilla | MPL-2.0 |
 | Optional book summary (AI) | DistilBART CNN 6-6 ONNX — Xenova / sshleifer; Transformers.js | Apache-2.0 |

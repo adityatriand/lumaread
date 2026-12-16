@@ -55,6 +55,9 @@ const VENDOR_FILES: Record<string, string> = {
       path.join(pkgDir("@browsermt/bergamot-translator"), "worker", f),
     ]),
   ),
+  // libarchive (CBR, CB7, CBT comics): its worker loads the wasm from beside itself
+  "libarchive/worker-bundle.js": path.join(pkgDir("libarchive.js"), "dist/worker-bundle.js"),
+  "libarchive/libarchive.wasm": path.join(pkgDir("libarchive.js"), "dist/libarchive.wasm"),
   // ONNX Runtime for DistilBART — transformers.js defaults to asyncify; plain for older Safari
   "ort/ort-wasm-simd-threaded.asyncify.mjs": path.join(ortDist, "ort-wasm-simd-threaded.asyncify.mjs"),
   "ort/ort-wasm-simd-threaded.asyncify.wasm": path.join(ortDist, "ort-wasm-simd-threaded.asyncify.wasm"),

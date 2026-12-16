@@ -28,6 +28,23 @@ describe("detectFormat", () => {
     expect(detectFormat(bytes("Once upon a time"), "story.doc")).toBeNull();
   });
 
+  it("reads comic archives by their bytes and names them by extension", () => {
+    expect(detectFormat(bytes("Rar!\x1a\x07\x01\x00"), "Issue 2.cbr")).toBe("cbr");
+    expect(detectFormat(bytes("PK\x03\x04whatever"), "Issue 3.cbr")).toBe("cbr"); // a ZIP named .cbr
+    expect(detectFormat(bytes("7z\xbc\xaf\x27\x1c\x00\x04"), "Issue 4.cb7")).toBe("cb7");
+    expect(detectFormat(bytes("\0".repeat(257) + "ustar\x0000"), "Issue 5.cbt")).toBe("cbt");
+    expect(detectFormat(bytes("Rar!\x1a\x07\x01\x00"), "backup.rar")).toBeNull();
+  });
+
+  it("detects Kindle, FB2 and web pages", () => {
+    const mobi = "\0".repeat(60) + "BOOKMOBI";
+    expect(detectFormat(bytes(mobi), "Novel.mobi")).toBe("mobi");
+    expect(detectFormat(bytes(mobi), "Novel.azw3")).toBe("azw3");
+    expect(detectFormat(bytes('<?xml version="1.0"?><FictionBook>'), "Tale.fb2")).toBe("fb2");
+    expect(detectFormat(bytes("PK\x03\x04whatever"), "Tale.fb2.zip")).toBe("fb2");
+    expect(detectFormat(bytes("<!doctype html><title>Article</title>"), "Article.html")).toBe("html");
+  });
+
   it("rejects other files, including ones misnamed .pdf", () => {
     expect(detectFormat(bytes("hello"), "fake.pdf")).toBeNull();
     expect(detectFormat(new Uint8Array(), "empty.epub")).toBeNull();

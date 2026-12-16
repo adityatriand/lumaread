@@ -31,7 +31,7 @@ export function ImportButton({ onImported }: Props) {
         <span className="import-label">{busy ? "Importing…" : "Import"}</span>
         <input
           type="file"
-          accept=".epub,.pdf,.cbz,.txt,.md,.markdown,application/epub+zip,application/pdf,text/plain,text/markdown"
+          accept=".epub,.pdf,.mobi,.azw,.azw3,.fb2,.zip,.cbz,.cbr,.cb7,.cbt,.txt,.md,.markdown,.html,.htm,.xhtml,application/epub+zip,application/pdf,text/plain,text/markdown,text/html"
           multiple
           hidden
           disabled={busy}

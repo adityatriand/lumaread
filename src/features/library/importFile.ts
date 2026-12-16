@@ -1,9 +1,10 @@
 import ePub from "epubjs";
 import type { PDFPageProxy } from "pdfjs-dist";
-import { addDoc, findByHash, type DocMeta, type Format } from "../../lib/db";
+import { addDoc, findByHash, isComic, type DocMeta, type Format } from "../../lib/db";
 import { sha256Hex } from "../../lib/hash";
 import { openPdf } from "../../lib/pdf";
-import { cbzToEpub, textToEpub } from "./convert";
+import { cbzToEpub, htmlToEpub, textToEpub } from "./convert";
+import { archiveComicToEpub, fb2ToEpub, mobiToEpub } from "./convertBook";
 import { detectFormat } from "./detectFormat";
 import { titleFromName } from "./titleFromName";
 
@@ -65,19 +66,31 @@ export async function importFile(file: File): Promise<DocMeta> {
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" is larger than 200 MB.`);
   const original = await file.arrayBuffer();
   const detected = detectFormat(new Uint8Array(original), file.name);
-  if (!detected) throw new Error(`"${file.name}" is not a supported EPUB, PDF, CBZ, TXT or Markdown file.`);
+  if (!detected) throw new Error(`"${file.name}" is not a supported book (EPUB, PDF, MOBI, AZW3, FB2, comic, text or web page).`);
   const fromName = titleFromName(file.name);
 
-  // Comics and text become EPUBs here; the stored (and hashed) bytes are the EPUB
+  // Comics, other e-book formats and text become EPUBs here; the stored (and hashed) bytes are the EPUB
   const source = detected === "pdf" || detected === "epub" ? undefined : detected;
   const format: Format = detected === "pdf" ? "pdf" : "epub";
   let buf = original;
   if (source) {
+    const bytes = new Uint8Array(original);
+    const { title, author } = fromName;
     try {
-      const epub = source === "cbz" ? await cbzToEpub(new Uint8Array(original), fromName.title, fromName.author) : textToEpub(new Uint8Array(original), source, fromName.title, fromName.author);
+      const epub =
+        isComic({ source }) ? await (bytes[0] === 0x50 && bytes[1] === 0x4b ? cbzToEpub(bytes, title, author) : archiveComicToEpub(bytes, title, author))
+        : source === "mobi" || source === "azw3" ? await mobiToEpub(bytes, title, author)
+        : source === "fb2" ? await fb2ToEpub(bytes, title, author)
+        : source === "html" ? htmlToEpub(bytes, title, author)
+        : textToEpub(bytes, source as "txt" | "md", title, author);
       buf = epub.slice().buffer;
-    } catch {
-      throw new Error(source === "cbz" ? `"${file.name}" has no comic pages (JPG, PNG, GIF or WebP) or is damaged.` : `"${file.name}" could not be read as text.`);
+    } catch (e) {
+      if (e instanceof Error && e.message === "drm") throw new Error(`"${file.name}" is DRM-protected, so it can't be opened outside the store's own app.`);
+      throw new Error(
+        isComic({ source }) ? `"${file.name}" has no comic pages (JPG, PNG, GIF or WebP) or is damaged.`
+        : source === "txt" || source === "md" ? `"${file.name}" could not be read as text.`
+        : `"${file.name}" could not be converted. It may be damaged.`,
+      );
     }
   }
 
