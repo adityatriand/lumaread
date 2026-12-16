@@ -56,6 +56,18 @@ export function ReaderView(props: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Esc goes back to the library, unless it is closing something on top of the book (dialog, popover, find, a field)
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || finding || (e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      e.preventDefault(); // handled here, so the macOS window doesn't also take Esc as "leave full screen"
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [finding, onClose]);
   // Listening counts as reading for the timer, even with no input
   const player = useReadAloud(doc.id, textRef, session.touch, setMessage);
 

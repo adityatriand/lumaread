@@ -37,7 +37,8 @@ const env = {
   ANDROID_HOME,
   NDK_HOME: `${ANDROID_HOME}/ndk/29.0.14206865`,
   CARGO_TARGET_DIR: path.join(ROOT, "src-tauri/target"),
-  LUMAREAD_EMBED_SUMMARIZE: "1",
+  // No LUMAREAD_EMBED_SUMMARIZE: the ~284 MB summary model downloads in the app on first AI rewrite instead of
+  // tripling every installer
 };
 const rclone = ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"].find((file) => fs.existsSync(file)) ?? "rclone";
 
