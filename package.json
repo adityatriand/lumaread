@@ -26,6 +26,8 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/ind": "^1.0.0",
     "epubjs": "^0.3.93",
+    "foliate-js": "1.0.1",
+    "libarchive.js": "2.0.2",
     "lucide-react": "^1.59.0",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.4.299",

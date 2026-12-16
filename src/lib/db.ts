@@ -3,6 +3,9 @@ import { epubAnchor, pdfAnchor, type Anchor, type RangeAnchor, type Rect } from 
 
 export type Format = "pdf" | "epub";
 
+const COMIC_SOURCES: DocMeta["source"][] = ["cbz", "cbr", "cb7", "cbt"];
+export const isComic = (doc: Pick<DocMeta, "source">) => COMIC_SOURCES.includes(doc.source);
+
 export interface DocMeta {
   id: string;
   title: string;
@@ -20,7 +23,7 @@ export interface DocMeta {
   scanned?: boolean; // PDF whose pages are mostly images without a text layer
   indexFailed?: boolean; // text extraction threw; not retried automatically
   editedAt?: number; // title/author/shelves changed by the reader; newest edit wins in sync
-  source?: "cbz" | "txt" | "md"; // imported as this and converted to EPUB
+  source?: "cbz" | "cbr" | "cb7" | "cbt" | "txt" | "md" | "html" | "fb2" | "mobi" | "azw3"; // imported as this and converted to EPUB
   shelves?: string[]; // reader's own collections
 }
 

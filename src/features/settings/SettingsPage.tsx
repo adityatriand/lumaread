@@ -13,6 +13,8 @@ interface Props { prefs: ReadingPrefs; onChange: (p: ReadingPrefs) => void }
 const CREDITS: [string, string, string][] = [
   ["PDF rendering", "PDF.js — Mozilla", "Apache-2.0"],
   ["EPUB rendering", "epub.js — FuturePress", "BSD-2-Clause"],
+  ["MOBI, AZW3 and FB2 import", "foliate-js — John Factotum", "MIT"],
+  ["CBR, CB7 and CBT import", "libarchive.js — Nika Begiashvili; libarchive", "MIT; BSD-2-Clause"],
   ["Text recognition (OCR)", "Tesseract & tesseract.js, Indonesian and English language data", "Apache-2.0"],
   ["Offline translation", "Bergamot translator & Firefox Translations models — Mozilla", "MPL-2.0"],
   ["Optional book summary (AI)", "DistilBART CNN 6-6 ONNX — Xenova / sshleifer; Transformers.js", "Apache-2.0"],

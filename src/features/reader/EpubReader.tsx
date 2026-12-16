@@ -2,7 +2,7 @@ import serifFont from "@fontsource-variable/source-serif-4/files/source-serif-4-
 import ePub, { EpubCFI, type Contents, type NavItem, type Rendition } from "epubjs";
 import { useEffect, useRef, useState } from "react";
 import { epubAnchor, epubTarget, quoteIn } from "../../lib/anchor";
-import { patchDoc, type HighlightColor } from "../../lib/db";
+import { isComic, patchDoc, type HighlightColor } from "../../lib/db";
 import { LINE_HEIGHTS, THEMES, effectiveLayout, type Layout, type ReadingPrefs, type Theme } from "../settings/prefs";
 import { Select } from "../../components/Select";
 import { resolveHref } from "./epubHref";
@@ -132,7 +132,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
   const drawnRef = useRef(new Map<string, string>()); // annotation id → cfiRange|color currently drawn
   const clickRef = useRef(onAnnotationClick);
   const layout = effectiveLayout(prefs.layout);
-  const comic = doc.source === "cbz";
+  const comic = isComic(doc);
   const zooms = (comic && COMIC_ZOOMS[layout]) || [];
   const [zoomPick, setZoom] = useState("fit");
   const zoom = zooms.some(([value]) => value === zoomPick) ? zoomPick : "fit"; // "Fit page" of Scroll means fit in Side
