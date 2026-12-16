@@ -4,7 +4,7 @@ import { LAYOUTS, LINE_HEIGHTS, THEMES, effectiveLayout, type AppTheme, type Lay
 interface Props {
   prefs: ReadingPrefs;
   onChange: (p: ReadingPrefs) => void;
-  format?: "pdf" | "epub"; // PDFs keep their own typography, so font and spacing only show for EPUB
+  format?: "pdf" | "epub"; // PDFs and comics (pages are images) keep their own typography, so font and spacing only show for EPUB
 }
 
 const SPACING_ICONS = { compact: AlignJustify, normal: Menu, relaxed: AlignLeft };

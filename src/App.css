@@ -218,7 +218,7 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .reader-top:is(:hover, :focus-within), .reader-bar.footer:is(:hover, :focus-within) { opacity: 1 !important; transform: none !important; }
 /* Touch screens can't hover, so hidden bars must not swallow taps meant for the page */
 @media (hover: none) { .reader:not(.bars-on) :is(.reader-top, .reader-bar.footer) { pointer-events: none; } }
-@media (prefers-reduced-motion: reduce) { .reader-top, .reader-bar.footer { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .reader-top, .reader-bar.footer, .page-slider-thumb { transition: none; } }
 .reader-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .reader-heading h1 { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reader-heading .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -226,7 +226,9 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .reader-bar select { max-width: 160px; }
 .reader-body { flex: 1; position: relative; min-height: 0; margin: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 .page-slider { position: absolute; z-index: 16; top: 72px; bottom: 72px; right: 0; width: 44px; touch-action: none; cursor: pointer; }
-.page-slider-thumb { position: absolute; right: 6px; width: 6px; height: 56px; margin-top: -28px; border-radius: 6px; background: var(--accent); pointer-events: none; }
+.page-slider-thumb { position: absolute; right: 6px; width: 6px; height: 56px; margin-top: -28px; border-radius: 6px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+/* Like the bars: out of the way while reading, back on a tap, a hover or a page turn (.active) */
+.reader.bars-on .page-slider-thumb, .page-slider:is(:hover, .active) .page-slider-thumb { opacity: 1; }
 .page-slider-pill { position: absolute; right: 20px; transform: translateY(-50%); padding: 6px 12px; border-radius: 999px; background: var(--accent); color: white; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 6px 18px rgb(20 20 50 / 0.22); }
 .page-slider.active .page-slider-pill { opacity: 1; }
 :root.mac .reader-body { margin-top: 28px; } /* keeps the window buttons off the text */
@@ -236,6 +238,8 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .pdf-container.layout-horizontal .page { scroll-snap-align: center; scroll-snap-stop: always; }
 /* Not ".epub-view": epub.js gives each chapter wrapper that class, and this padding would squeeze them to 0 width */
 .book-view { height: 100%; max-width: 980px; margin: 0 auto; padding: 24px 24px 0; }
+/* The text column's width and gutters are for reading lines; comic pages use the whole window */
+.book-view.comic { max-width: none; padding-left: 0; padding-right: 0; }
 .reader .book-view :is(.epub-container, .epub-view, iframe) { background: var(--page-bg); }
 .popover { position: absolute; right: 12px; top: calc(100% + 4px); z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px rgb(20 20 50 / 0.15); padding: 16px; width: min(340px, calc(100% - 24px)); }
 .popover .segmented.wide { width: 100%; }
