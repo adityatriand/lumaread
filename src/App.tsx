@@ -19,7 +19,7 @@ import { indexPending } from "./features/search/indexText";
 import { SearchPage } from "./features/search/SearchPage";
 import { StatsPage } from "./features/stats/StatsPage";
 import { SyncPage } from "./features/sync/SyncPage";
-import { applyAppTheme, loadPrefs, storePrefs, type ReadingPrefs } from "./features/settings/prefs";
+import { UI_ZOOM, applyAccent, applyAppTheme, loadPrefs, storePrefs, type ReadingPrefs } from "./features/settings/prefs";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { SummaryDialog } from "./features/summary/SummaryDialog";
 import "@fontsource-variable/source-serif-4/wght.css";
@@ -157,6 +157,7 @@ export default function App() {
     setPrefs(p);
     storePrefs(p);
     applyAppTheme(p.appTheme);
+    applyAccent(p.accent);
   }
 
   function close() {
@@ -184,7 +185,7 @@ export default function App() {
   const showStats = (item: LibraryItem) => (setStatsDocId(item.doc.id), setView("stats"));
   const pageProps = { items, onOpen: (item: LibraryItem) => openDoc(item), onRemove: removeDoc, onImported: imported, onStats: showStats, onSummary: (item: LibraryItem) => setSummarizing(item.doc), onEdit: (item: LibraryItem) => setEditing(item.doc), onReset: resetProgress, onShelves: (item: LibraryItem) => setShelving(item.doc) };
   return (
-    <AppShell view={view} query={query} onNavigate={setView} onSearch={(q) => (setQuery(q), q && setView("search"))}>
+    <AppShell view={view} query={query} zoom={UI_ZOOM[prefs.uiScale]} onNavigate={setView} onSearch={(q) => (setQuery(q), q && setView("search"))}>
       {banner}
       {update && (
         <Toast kind="info" onDismiss={() => setUpdate(undefined)} action={<button type="button" onClick={() => (setUpdate(undefined), setView("settings"))}>Update</button>}>
@@ -193,13 +194,13 @@ export default function App() {
       )}
       <ConfirmHost />
       {view === "home" && <HomePage {...pageProps} onViewAll={() => setView("library")} />}
-      {view === "library" && <Library {...pageProps} onRenameShelf={(from, to) => editShelf(from, to)} onDeleteShelf={(name) => editShelf(name)} />}
+      {view === "library" && <Library {...pageProps} grid={prefs.libraryView === "grid"} onRenameShelf={(from, to) => editShelf(from, to)} onDeleteShelf={(name) => editShelf(name)} />}
       {view === "notebook" && <NotebookPage items={items} onOpenAt={openDoc} />}
       {view === "bookmarks" && <BookmarksPage items={items} onOpenAt={openDoc} />}
-      {view === "stats" && <StatsPage items={items} docId={statsDocId} onDocChange={setStatsDocId} onOpen={(item) => openDoc(item)} />}
+      {view === "stats" && <StatsPage items={items} docId={statsDocId} dailyGoal={prefs.dailyGoal} onDocChange={setStatsDocId} onOpen={(item) => openDoc(item)} />}
       {view === "search" && <SearchPage items={items} indexing={indexing} query={query} onQueryChange={setQuery} onOpenAt={openDoc} />}
       {view === "sync" && <SyncPage onChanged={imported} />}
-      {view === "downloader" && <DownloaderPage onImported={imported} />}
+      {view === "downloader" && <DownloaderPage library={items.map((i) => i.doc)} onImported={imported} />}
       {view === "settings" && <SettingsPage prefs={prefs} onChange={changePrefs} />}
       {shelving && (
         <ShelvesDialog

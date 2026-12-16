@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef } from "react";
 import { saveSession, type Session } from "../../lib/db";
 import { dayKey } from "./stats";
 
-const IDLE_MS = 10 * 60_000; // still reading one page is normal; visibility + manual pause are the main stops
+// Default pause after no input (Settings → Reading timer): still reading one page is normal; visibility + manual
+// pause are the main stops
+const IDLE_MINUTES = 10;
 const TICK_MS = 1_000; // the reader's on-screen timer reads it every second
 const MAX_GAP_MS = 10_000; // longest stretch one tick may credit
 const SAVE_MS = 30_000;
 const MIN_SESSION_MS = 10_000; // opening a book by mistake isn't a session
 
-// reading = time counts; idle = auto-paused (window hidden or no input for 10 minutes); paused = the reader paused it
+// reading = time counts; idle = auto-paused (window hidden or no input for the chosen minutes); paused = the reader paused it
 export type SessionState = "reading" | "idle" | "paused";
 
 export interface ReadingSession {
@@ -19,12 +21,14 @@ export interface ReadingSession {
 }
 
 // Records one reading session per opened book; call location() on every page turn
-export function useReadingSession(docId: string): ReadingSession {
+export function useReadingSession(docId: string, idleMinutes = IDLE_MINUTES): ReadingSession {
+  const idleMs = useRef(idleMinutes * 60_000);
+  idleMs.current = idleMinutes * 60_000;
   const session = useRef<Session>(null);
   const seen = useRef(new Set<string>());
   const lastActive = useRef(0);
   const paused = useRef(false);
-  const active = () => !paused.current && document.visibilityState === "visible" && Date.now() - lastActive.current < IDLE_MS;
+  const active = () => !paused.current && document.visibilityState === "visible" && Date.now() - lastActive.current < idleMs.current;
 
   useEffect(() => {
     const start = Date.now();

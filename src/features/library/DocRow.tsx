@@ -1,8 +1,8 @@
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, MoreVertical } from "lucide-react";
 import { formatSize, timeAgo } from "../../lib/format";
 import type { LibraryItem } from "./types";
 
-interface Props { item: LibraryItem; onOpen: () => void; onRemove: () => void; onStats?: () => void; onSummary?: () => void; onEdit?: () => void; onReset?: () => void; onShelves?: () => void }
+interface Props { item: LibraryItem; grid?: boolean; onOpen: () => void; onRemove: () => void; onStats?: () => void; onSummary?: () => void; onEdit?: () => void; onReset?: () => void; onShelves?: () => void }
 
 // What the reader imported (CBZ, TXT, MD), not the EPUB it became
 export const formatLabel = (doc: LibraryItem["doc"]) => (doc.source ?? doc.format).toUpperCase();
@@ -24,7 +24,7 @@ export function ProgressBar({ percent }: { percent: number }) {
   );
 }
 
-export function DocRow({ item, onOpen, onRemove, onStats, onSummary, onEdit, onReset, onShelves }: Props) {
+export function DocRow({ item, grid, onOpen, onRemove, onStats, onSummary, onEdit, onReset, onShelves }: Props) {
   const { doc, progress } = item;
   return (
     <li className="doc-row">
@@ -54,9 +54,15 @@ export function DocRow({ item, onOpen, onRemove, onStats, onSummary, onEdit, onR
           document.querySelectorAll<HTMLDetailsElement>("details.menu[open]").forEach((d) => {
             if (d !== el) d.removeAttribute("open");
           });
+          // Opens leftward and down by default; flip whichever way would leave the content area or the window
+          el.classList.remove("opens-right", "opens-up");
+          const list = el.querySelector(".menu-items")!.getBoundingClientRect();
+          const area = (el.closest(".shell-main") ?? document.body).getBoundingClientRect();
+          if (list.left < area.left) el.classList.add("opens-right");
+          if (list.bottom > window.innerHeight) el.classList.add("opens-up");
         }}
       >
-        <summary aria-label={`More actions for ${doc.title}`}><MoreHorizontal size={18} /></summary>
+        <summary aria-label={`More actions for ${doc.title}`}>{grid ? <MoreVertical size={20} /> : <MoreHorizontal size={18} />}</summary>
         <div className="menu-items">
           {onEdit && <button className="menu-neutral" onClick={(e) => (e.currentTarget.closest("details")?.removeAttribute("open"), onEdit())}>Edit details</button>}
           {onShelves && <button className="menu-neutral" onClick={(e) => (e.currentTarget.closest("details")?.removeAttribute("open"), onShelves())}>Shelves…</button>}

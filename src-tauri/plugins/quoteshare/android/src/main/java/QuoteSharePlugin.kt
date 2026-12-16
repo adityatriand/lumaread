@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
+import android.view.WindowManager
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -16,6 +17,11 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 import java.io.File
+
+@InvokeArg
+class KeepScreenOnArgs {
+    var on: Boolean = false
+}
 
 @InvokeArg
 class InstallApkArgs {
@@ -32,6 +38,16 @@ class ShareImageArgs {
 
 @TauriPlugin
 class QuoteSharePlugin(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun keepScreenOn(invoke: Invoke) {
+        val on = invoke.parseArgs(KeepScreenOnArgs::class.java).on
+        activity.runOnUiThread {
+            if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        invoke.resolve()
+    }
+
     // LumaRead's own notification page; Android 7 and older only have the app's details page
     @Command
     fun openNotificationSettings(invoke: Invoke) {

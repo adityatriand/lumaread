@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { BookOpen, ChevronLeft, ChevronRight, Info, Languages, Palette, ScanText, Shield } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatSize } from "../../lib/format";
-import { AppThemePicker, ReadingPrefsForm } from "./ReadingPrefsForm";
+import { AppThemePicker, AppearanceMoreForm, ReadingMoreForm, ReadingPrefsForm } from "./ReadingPrefsForm";
 import type { ReadingPrefs } from "./prefs";
 
 interface Props { prefs: ReadingPrefs; onChange: (p: ReadingPrefs) => void }
@@ -105,12 +105,14 @@ export function SettingsPage({ prefs, onChange }: Props) {
           <ReadingPrefsForm prefs={prefs} onChange={onChange} />
         </section>
       )}
+      {section === "reading" && <ReadingMoreForm prefs={prefs} onChange={onChange} />}
       {section === "appearance" && (
         <section className="card settings-detail">
           <h2>Theme</h2>
           <AppThemePicker prefs={prefs} onChange={onChange} />
         </section>
       )}
+      {section === "appearance" && <AppearanceMoreForm prefs={prefs} onChange={onChange} />}
     </div>
   );
 }

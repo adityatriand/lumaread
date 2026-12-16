@@ -5,7 +5,7 @@ import { epubAnchor, epubTarget, quoteIn } from "../../lib/anchor";
 import { isComic, patchDoc, type HighlightColor } from "../../lib/db";
 import { imageSize } from "../../lib/imageSize";
 import { readZip } from "../../lib/zip";
-import { LINE_HEIGHTS, THEMES, effectiveLayout, type Layout, type ReadingPrefs, type Theme } from "../settings/prefs";
+import { FONT_STACKS, LINE_HEIGHTS, THEMES, effectiveLayout, type Layout, type ReadingPrefs, type Theme } from "../settings/prefs";
 import { Select } from "../../components/Select";
 import { resolveHref } from "./epubHref";
 import { ReaderChrome } from "./ReaderChrome";
@@ -49,14 +49,23 @@ const pageCss = (p: ReadingPrefs, extra: string) => {
 // A CBZ becomes one image per section. Side by side needs epub.js's fixed layout (reflowable spreads split one section
 // into two columns, leaving the second empty), which scales each page from its viewport meta: make that the column
 // itself, and let the image contain itself in it. Injected here so comics imported before this keep working.
-function comicHead(layout: Layout, index: number, column: { columnWidth: number; height: number }, wide: boolean) {
+type Size = { width: number; height: number };
+
+function comicHead(layout: Layout, index: number, column: { columnWidth: number; height: number }, wide: boolean, size?: Size, rtl = false) {
   // Scroll fills the column width, as a PDF does; epub.js otherwise caps every image to its own (narrower) box.
   // Plain blocks with auto height: epub.js sizes the frame from the content, and WebKit measured the flex page as empty.
   // No side padding: epub.js pads scrolled chapters by a twelfth of the width, a text margin a comic doesn't want
-  if (layout === "continuous") return `<style>html{padding:0!important}html,html body,html .page{display:block;height:auto}html .page img{display:block;width:100%;max-width:100%!important;max-height:none!important}</style>`;
+  // The page's own shape from the start: an image has no height until it loads, and epub.js keeps adding sections
+  // while the column looks empty, so without it a long comic loaded every page at once and froze on "Loading…"
+  const ratio = size ? `${size.width} / ${size.height}` : "2 / 3";
+  if (layout === "continuous") return `<style>html{padding:0!important}html,html body,html .page{display:block;height:auto}html .page img{display:block;width:100%;max-width:100%!important;max-height:none!important;aspect-ratio:auto ${ratio}}</style>`;
+  // Swipe lays each section out as screen-wide columns, inside 20px top and bottom padding. A full-screen-tall page
+  // overflowed that by 40px into a second, blank column; the page fills exactly one column instead.
+  if (layout === "horizontal") return `<style>html{padding-top:0!important;padding-bottom:0!important}html body{margin:0;height:100%}html .page{height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center}html .page img{width:auto;height:auto;max-width:100%!important;max-height:100%!important;object-fit:contain}</style>`;
   if (layout !== "spread") return "";
   // The cover stands alone, then pairs meet in the middle; a landscape comic shows one page at a time, centred
-  const side = wide || index === 0 ? "center" : index % 2 ? "right" : "left";
+  // Right to left, the first page of a pair sits on the right and the pair still meets at the spine
+  const side = wide || index === 0 ? "center" : (index % 2 === 1) !== rtl ? "right" : "left";
   const justify = side === "center" ? "center" : side === "right" ? "flex-end" : "flex-start"; // keeps a zoomed-out pair together
   return `<meta name="viewport" content="width=${Math.floor(column.columnWidth)}, height=${Math.floor(column.height)}"/><style>html,html body,html .page{width:100%;height:100%}html .page{display:flex;align-items:center;justify-content:${justify}}html .page img{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:${side} center}</style>`;
 }
@@ -73,6 +82,16 @@ function comicZoomCss(layout: Layout, zoom: string, screenHeight: number) {
   const scale = Number(zoom) * 100;
   if (!scale) return "";
   return layout === "spread" ? `html .page img{width:${scale}%;height:${scale}%}` : `html .page img{width:${scale}%;margin:0 auto}`;
+}
+
+// Column gap as a share of the reader's width (epub.js's own is about a twelfth, i.e. "Normal")
+const GAP_SHARE = { narrow: 1 / 24, wide: 1 / 6 } as const;
+
+// Text books: alignment, and Scroll's side margins (epub.js pads scrolled chapters by a twelfth of the width)
+function textCss(p: ReadingPrefs, layout: Layout) {
+  const align = p.textAlign === "book" ? "" : `body p,body li,body blockquote,body dd{text-align:${p.textAlign}!important;${p.textAlign === "justify" ? "hyphens:auto;" : ""}}`;
+  const side = layout === "continuous" && p.margins !== "normal" ? (p.margins === "narrow" ? "4vw" : "14vw") : "";
+  return align + (side && `html{padding-left:${side}!important;padding-right:${side}!important}`);
 }
 
 function paintPage(doc: Document, p: ReadingPrefs, extra: string) {
@@ -100,7 +119,7 @@ function paintContents(contents: Contents, p: ReadingPrefs, extra: string) {
 function applyPrefs(rendition: Rendition, p: ReadingPrefs, extra: string) {
   for (const c of rendition.getContents() as unknown as Contents[]) paintContents(c, p, extra);
   rendition.themes.fontSize(`${p.fontSize}%`);
-  rendition.themes.font(`"Source Serif 4 Variable", "Noto Serif", serif`);
+  rendition.themes.font(FONT_STACKS[p.fontFamily]);
   rendition.themes.override("line-height", String(LINE_HEIGHTS[p.lineSpacing]), true);
 }
 
@@ -137,29 +156,38 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
   const clickRef = useRef(onAnnotationClick);
   const layout = effectiveLayout(prefs.layout);
   const comic = isComic(doc);
+  const rtl = comic && prefs.rtl && layout !== "continuous";
+  // Margins in Side and Swipe are epub.js's column gap (a rendition setting); Scroll's are CSS (textCss)
+  const gap = !comic && layout !== "continuous" && prefs.margins !== "normal" ? prefs.margins : undefined;
   const zooms = (comic && COMIC_ZOOMS[layout]) || [];
-  const [zoomPick, setZoom] = useState("fit");
+  const [zoomPick, setZoom] = useState<string>(prefs.comicZoom);
   const zoom = zooms.some(([value]) => value === zoomPick) ? zoomPick : "fit"; // "Fit page" of Scroll means fit in Side
   // shortcut: Fit page uses the reader height at the last render, so a window resize keeps the old height until the next change
   const screenHeight = (renditionRef.current as unknown as { _layout?: { height: number } } | null)?._layout?.height ?? innerHeight;
-  const comicCss = comic ? COMIC_TINT[prefs.theme] + comicZoomCss(layout, zoom, screenHeight) : "";
+  const pageExtraCss = comic ? COMIC_TINT[prefs.theme] + comicZoomCss(layout, zoom, screenHeight) : textCss(prefs, layout);
   const zoomOptions = zooms.map(([value, label]) => ({ value, label }));
-  const comicCssRef = useRef(comicCss); // chapters loaded later read the current zoom and tint
+  const pageExtraRef = useRef(pageExtraCss); // chapters loaded later read the current zoom and tint (comics) or text style
 
   // Landscape comics (Infinite Comics, panel-per-page scans) squeeze into half the window two at a time, so Side
   // shows them one page at a time. Decided from the header sizes of a few pages after the cover.
+  // Every page's size too, read from the image headers (section i shows image i), so Scroll can size pages up front
   const [wide, setWide] = useState<boolean | undefined>(comic ? undefined : false);
+  const pageSizes = useRef<(Size | undefined)[]>([]);
   useEffect(() => {
     if (!comic) return setWide(false);
     let live = true;
-    const pages = readZip(new Uint8Array(bytes)).filter((e) => /^OEBPS\/img\//.test(e.name)).slice(1, 7);
+    const pages = readZip(new Uint8Array(bytes)).filter((e) => /^OEBPS\/img\//.test(e.name));
     Promise.all(pages.map((p) => p.read().then(imageSize)))
-      .then((sizes) => sizes.filter((s) => s && s.width > s.height).length > sizes.length / 2)
+      .then((sizes) => {
+        pageSizes.current = sizes;
+        const sample = sizes.slice(1, 7);
+        return sample.filter((s) => s && s.width > s.height).length > sample.length / 2;
+      })
       .catch(() => false)
       .then((isWide) => live && setWide(isWide));
     return () => void (live = false);
   }, [doc.id]);
-  comicCssRef.current = comicCss;
+  pageExtraRef.current = pageExtraCss;
   const prefsRef = useRef(prefs); // chapters loaded later read the current colours
   prefsRef.current = prefs;
   const lastCfi = useRef<string>(undefined); // where to reopen after a layout switch
@@ -180,7 +208,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
     book.opened.then(() =>
       book.spine.hooks.serialize.register((_: string, section: { output: string; index: number }) => {
         const column = (rendition as unknown as { _layout: { columnWidth: number; height: number } })._layout;
-        section.output = section.output.replace(/<head([^>]*)>/i, `<head$1>${BOOK_CSP}${comic ? comicHead(layout, section.index, column, !!wide) : ""}`);
+        section.output = section.output.replace(/<head([^>]*)>/i, `<head$1>${BOOK_CSP}${comic ? comicHead(layout, section.index, column, !!wide, pageSizes.current[section.index], rtl) : ""}`);
       }),
     );
     const spineHrefs = () => {
@@ -195,7 +223,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
     // anything further than that behind, so turning the distance up preloads (and keeps) pages either side.
     const width = viewRef.current!.clientWidth;
     const preload = comic && layout !== "spread" && { offset: Math.round(PRELOAD_PAGES * (layout === "horizontal" ? width : width * 1.5)) };
-    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], ...(comic && layout === "spread" && { layout: "pre-paginated", ...(wide && { spread: "none" }) }), ...preload, allowScriptedContent: true });
+    const rendition = book.renderTo(viewRef.current!, { width: "100%", height: "100%", ...RENDITION[layout], ...(comic && layout === "spread" && { layout: "pre-paginated", ...(wide && { spread: "none" }) }), ...preload, ...(rtl && { direction: "rtl" }), ...(gap && { gap: Math.round(width * GAP_SHARE[gap]) }), allowScriptedContent: true });
     renditionRef.current = rendition;
     // Every navigation (chapter picker, links inside the book, reopening) goes through display()
     const display = rendition.display.bind(rendition) as (target?: string | number) => Promise<void>;
@@ -208,7 +236,7 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
       const style = contents.document.createElement("style");
       style.textContent = FONT_FACE;
       contents.document.head.appendChild(style);
-      paintContents(contents, prefsRef.current, comicCssRef.current);
+      paintContents(contents, prefsRef.current, pageExtraRef.current);
       // Our own selection detection: epub.js's "selected" event never fires in WebKit (the macOS app's webview)
       let settle: ReturnType<typeof setTimeout>;
       const check = () => {
@@ -224,10 +252,13 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
       });
       // Taps inside the chapter iframe don't reach the reader; replay plain ones on the host so the bars toggle
       contents.document.addEventListener("click", (e) => {
-        if (!(e.target as Element).closest?.("a") && contents.window.getSelection()?.isCollapsed !== false) viewRef.current?.click();
+        if ((e.target as Element).closest?.("a") || contents.window.getSelection()?.isCollapsed === false) return;
+        // Replayed where it happened on screen, so "tap edges to turn pages" knows which side was tapped
+        const frame = (contents.window.frameElement as HTMLElement).getBoundingClientRect();
+        viewRef.current?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: e.clientX + frame.left, clientY: e.clientY + frame.top }));
       });
     });
-    applyPrefs(rendition, prefs, comicCss);
+    applyPrefs(rendition, prefs, pageExtraCss);
 
     // Reflowable text has no fixed pages; epub.js "locations" cut the book every PAGE_CHARS characters, giving page
     // numbers that stay the same across window sizes, fonts and devices. Computed once per book, then stored.
@@ -282,8 +313,8 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
 
     // Arrow keys inside the book iframe don't reach window listeners
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") rendition.prev();
-      if (e.key === "ArrowRight") rendition.next();
+      if (e.key === "ArrowLeft") (rtl ? rendition.next() : rendition.prev());
+      if (e.key === "ArrowRight") (rtl ? rendition.prev() : rendition.next());
     };
     rendition.on("keyup", onKey);
     window.addEventListener("keyup", onKey);
@@ -327,11 +358,11 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
       book.destroy();
     };
     // Rebuild only for a different document or layout
-  }, [doc.id, layout, wide]);
+  }, [doc.id, layout, wide, rtl, gap]);
 
   useEffect(() => {
-    if (renditionRef.current) applyPrefs(renditionRef.current, prefs, comicCss);
-  }, [prefs, comicCss]);
+    if (renditionRef.current) applyPrefs(renditionRef.current, prefs, pageExtraCss);
+  }, [prefs, pageExtraCss]);
 
   const spokenCfi = useRef<string>(undefined); // mark currently drawn (read aloud, find)
   const pendingMark = useRef<Parameters<TextBridge["mark"]>[0]>(null); // asked for before its chapter was loaded
@@ -503,8 +534,9 @@ export function EpubReader({ doc, bytes, initial, goTo, prefs, annotations, tool
       title={doc.title}
       location={label}
       onClose={onClose}
-      onPrev={() => renditionRef.current?.prev()}
-      onNext={() => renditionRef.current?.next()}
+      // Right to left, the left arrow (and left edge) moves forward
+      onPrev={() => (rtl ? renditionRef.current?.next() : renditionRef.current?.prev())}
+      onNext={() => (rtl ? renditionRef.current?.prev() : renditionRef.current?.next())}
       scrub={place && place.total > 1 ? { page: place.page, total: place.total, onSeek: seekPage } : undefined}
       theme={prefs.theme}
       prefs={{ value: prefs, onChange: onPrefsChange, format: comic ? "pdf" : "epub" }}

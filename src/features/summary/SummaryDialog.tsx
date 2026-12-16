@@ -1,16 +1,19 @@
 import { RefreshCw, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getFile, getSummary, listTexts, saveSummary, type DocMeta, type DocSummary } from "../../lib/db";
 import { indexDoc } from "../search/indexText";
 import { rewriteSummary, summarizationPackAvailable } from "./abstractive";
 import { summarizeBook } from "./summarize";
-import { getSummaryJob, runSummaryJob, subscribeSummaryJob } from "./summaryJob";
+import { cancelSummaryJob, getSummaryJob, runSummaryJob, subscribeSummaryJob } from "./summaryJob";
 
 interface Props { doc: DocMeta; onClose: () => void }
 
 export function SummaryDialog({ doc, onClose }: Props) {
   const [summary, setSummary] = useState<DocSummary>();
   const [busy, setBusy] = useState(false);
+  // From the AI button press, not from when the job starts: gathering the book's text comes first and can be long
+  const [aiRunning, setAiRunning] = useState(false);
+  const aiStop = useRef<AbortController>(null);
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [aiPack, setAiPack] = useState(false);
@@ -92,21 +95,26 @@ export function SummaryDialog({ doc, onClose }: Props) {
 
   async function buildAbstractive() {
     if (getSummaryJob(doc.id)) return;
+    const stop = new AbortController();
+    aiStop.current = stop;
+    setAiRunning(true);
     setBusy(true);
     setError(undefined);
     try {
       const texts = await ensureTexts();
+      stop.signal.throwIfAborted();
       const extracted = summarizeBook(texts);
       if (!extracted.overview && !extracted.chapters.length) {
         setError("Not enough text in this book to summarise.");
         return;
       }
-      const rewritten = await runSummaryJob(doc.id, (report) =>
+      const rewritten = await runSummaryJob(doc.id, (report, signal) =>
         rewriteSummary(
           extracted,
           (done, total) => report({ done, total, message: `Summarising book… ${done}/${total}` }),
           (message) => report({ message }),
           texts,
+          signal,
         ),
       );
       const next: DocSummary = { docId: doc.id, ...rewritten, createdAt: Date.now(), method: "abstractive" };
@@ -114,12 +122,25 @@ export function SummaryDialog({ doc, onClose }: Props) {
       setSummary(next);
       setAiPack(true);
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // cancelled: the summary shown stays as it was
       const detail = e instanceof Error && e.message ? e.message : "unknown error";
       setError(`AI rewrite failed (${detail}). Check the network on first download, then try again.`);
     } finally {
-      setBusy(false);
-      setProgress(undefined);
+      if (aiStop.current === stop) {
+        setAiRunning(false);
+        setBusy(false);
+        setProgress(undefined);
+      }
     }
+  }
+
+  function cancelAi() {
+    aiStop.current?.abort();
+    aiStop.current = null;
+    cancelSummaryJob(doc.id);
+    setAiRunning(false);
+    setBusy(false);
+    setProgress(undefined);
   }
 
   useEffect(() => {
@@ -188,6 +209,11 @@ export function SummaryDialog({ doc, onClose }: Props) {
             <Sparkles size={16} aria-hidden="true" />
             {getSummaryJob(doc.id) ? "AI still running…" : aiPack ? "AI: whole book → 1 summary" : "Download AI model & summarise book"}
           </button>
+          {(aiRunning || jobRunning || getSummaryJob(doc.id)) && (
+            <button type="button" className="button" onClick={cancelAi}>
+              Cancel
+            </button>
+          )}
           <button type="button" className="button" onClick={onClose}>
             {jobRunning ? "Hide" : "Close"}
           </button>

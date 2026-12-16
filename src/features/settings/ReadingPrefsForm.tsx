@@ -1,5 +1,5 @@
 import { AlignJustify, AlignLeft, BookOpen, Columns2, Menu, MoveHorizontal, MoveVertical } from "lucide-react";
-import { LAYOUTS, LINE_HEIGHTS, THEMES, effectiveLayout, type AppTheme, type Layout, type LineSpacing, type ReadingPrefs, type Theme } from "./prefs";
+import { LAYOUTS, LINE_HEIGHTS, THEMES, effectiveLayout, type Accent, type AppTheme, type Layout, type LineSpacing, type ReadingPrefs, type Theme } from "./prefs";
 
 interface Props {
   prefs: ReadingPrefs;
@@ -90,5 +90,93 @@ export function AppThemePicker({ prefs, onChange }: Pick<Props, "prefs" | "onCha
         </label>
       ))}
     </div>
+  );
+}
+
+function Choice<T extends string | number | boolean>({ legend, value, options, onChange }: { legend: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      <div className="segmented">
+        {options.map(([v, text]) => (
+          <button key={String(v)} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="option-row">
+      <span>
+        <strong>{label}</strong>
+        <span className="muted small">{hint}</span>
+      </span>
+      <button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />
+    </div>
+  );
+}
+
+// Settings → Reading, below the options the reader's own panel shares
+export function ReadingMoreForm({ prefs, onChange }: Pick<Props, "prefs" | "onChange">) {
+  const set = (next: Partial<ReadingPrefs>) => onChange({ ...prefs, ...next });
+  return (
+    <>
+      <section className="card settings-detail prefs">
+        <h2>Text</h2>
+        <p className="muted small">For EPUB, MOBI, FB2, text and web pages.</p>
+        <Choice legend="Typeface" value={prefs.fontFamily} options={[["serif", "Serif"], ["sans", "Sans"]]} onChange={(fontFamily) => set({ fontFamily })} />
+        <Choice legend="Alignment" value={prefs.textAlign} options={[["book", "As the book"], ["justify", "Justified"], ["left", "Left"]]} onChange={(textAlign) => set({ textAlign })} />
+        <Choice legend="Margins" value={prefs.margins} options={[["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]]} onChange={(margins) => set({ margins })} />
+      </section>
+      <section className="card settings-detail prefs">
+        <h2>Comics</h2>
+        <Choice legend="Open in Scroll at" value={prefs.comicZoom} options={[["fit", "Fit width"], ["page", "Fit page"]]} onChange={(comicZoom) => set({ comicZoom })} />
+        <Choice legend="Reading direction" value={prefs.rtl} options={[[false, "Left to right"], [true, "Right to left (manga)"]]} onChange={(rtl) => set({ rtl })} />
+      </section>
+      <section className="card settings-detail option-list">
+        <h2>Reader</h2>
+        <Toggle label="Keep the screen on" hint="The screen stays awake while a book is open." checked={prefs.keepAwake} onChange={(keepAwake) => set({ keepAwake })} />
+        <Toggle label="Tap edges to turn pages" hint="In Side and Swipe, tap the left or right edge for the previous or next page; the middle shows the bars." checked={prefs.tapTurn} onChange={(tapTurn) => set({ tapTurn })} />
+        <Toggle label="Always show the bars" hint="Keep the top and bottom bars on screen instead of fading them while you read." checked={prefs.pinBars} onChange={(pinBars) => set({ pinBars })} />
+      </section>
+      <section className="card settings-detail prefs">
+        <h2>Reading timer</h2>
+        <Choice legend="Pause after no input for" value={prefs.idleMinutes} options={[[5, "5 min"], [10, "10 min"], [20, "20 min"]]} onChange={(idleMinutes) => set({ idleMinutes })} />
+        <Choice legend="Daily goal" value={prefs.dailyGoal} options={[[0, "Off"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]]} onChange={(dailyGoal) => set({ dailyGoal })} />
+      </section>
+    </>
+  );
+}
+
+const ACCENTS: { value: Accent; label: string; color: string }[] = [
+  { value: "purple", label: "Purple", color: "#5b5bd6" },
+  { value: "blue", label: "Blue", color: "#2563eb" },
+  { value: "green", label: "Green", color: "#15803d" },
+  { value: "rose", label: "Rose", color: "#e11d48" },
+  { value: "orange", label: "Orange", color: "#ea580c" },
+];
+
+// Settings → Appearance, below the theme
+export function AppearanceMoreForm({ prefs, onChange }: Pick<Props, "prefs" | "onChange">) {
+  const set = (next: Partial<ReadingPrefs>) => onChange({ ...prefs, ...next });
+  return (
+    <section className="card settings-detail prefs">
+      <fieldset>
+        <legend>Accent colour</legend>
+        <div className="theme-options">
+          {ACCENTS.map((a) => (
+            <label key={a.value} className="theme-option">
+              <input type="radio" name="accent" checked={prefs.accent === a.value} onChange={() => set({ accent: a.value })} />
+              <span className="swatch" style={{ background: a.color }} />
+              {a.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Choice legend="App text size" value={prefs.uiScale} options={[["small", "Small"], ["normal", "Default"], ["large", "Large"]]} onChange={(uiScale) => set({ uiScale })} />
+      <Choice legend="Library view" value={prefs.libraryView} options={[["list", "List"], ["grid", "Covers"]]} onChange={(libraryView) => set({ libraryView })} />
+    </section>
   );
 }

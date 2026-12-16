@@ -144,8 +144,10 @@ export async function rewriteSummary(
   onProgress?: Progress,
   onLoad?: LoadProgress,
   texts?: DocText[],
+  signal?: AbortSignal,
 ): Promise<ExtractedSummary> {
   const summarize = await loadPipe(onLoad);
+  signal?.throwIfAborted();
   const chunks = texts?.length ? chunkBookForSummary(texts) : [];
   // Fallback: rewrite the extractive overview only if we have no page text
   if (!chunks.length) {
@@ -166,12 +168,14 @@ export async function rewriteSummary(
 
   const partials: string[] = [];
   for (let i = 0; i < chunks.length; i++) {
+    signal?.throwIfAborted();
     onLoad?.(`Summarising book… ${i + 1}/${chunks.length}`);
     const part = await summarizeInLang(chunks[i], summarize, { max_new_tokens: MAP_NEW, min_new_tokens: 32 });
     if (part) partials.push(part);
     tick();
   }
 
+  signal?.throwIfAborted();
   onLoad?.("Writing final summary…");
   const merged = partials.join(" ");
   const overview = merged.length >= 80
