@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { seriesOf } from "./lib/series";
 import { AppShell, type View } from "./components/AppShell";
 import { invoke } from "@tauri-apps/api/core";
 import { ConfirmHost, confirmDanger } from "./components/ConfirmDialog";
@@ -160,6 +161,17 @@ export default function App() {
     applyAccent(p.accent);
   }
 
+  // The book after this one in its series (the lowest higher number among books in the library), if any
+  function nextInSeries(doc: DocMeta) {
+    const here = seriesOf(doc.title);
+    if (!here) return undefined;
+    const after = items
+      .map((item) => ({ item, s: seriesOf(item.doc.title) }))
+      .filter(({ s }) => s?.key === here.key && s.number > here.number)
+      .sort((a, b) => a.s!.number - b.s!.number)[0]?.item;
+    return after && { title: after.doc.title, open: () => void openDoc(after) };
+  }
+
   function close() {
     openIdRef.current = null;
     setOpen(undefined);
@@ -177,7 +189,7 @@ export default function App() {
       <>
         {banner}
         <ConfirmHost />
-        <ReaderView key={open.doc.id} {...open} prefs={prefs} onPrefsChange={changePrefs} onLocation={onLocation} onClose={close} />
+        <ReaderView key={open.doc.id} {...open} next={nextInSeries(open.doc)} prefs={prefs} onPrefsChange={changePrefs} onLocation={onLocation} onClose={close} />
       </>
     );
   }
@@ -194,9 +206,9 @@ export default function App() {
       )}
       <ConfirmHost />
       {view === "home" && <HomePage {...pageProps} onViewAll={() => setView("library")} />}
-      {view === "library" && <Library {...pageProps} grid={prefs.libraryView === "grid"} onRenameShelf={(from, to) => editShelf(from, to)} onDeleteShelf={(name) => editShelf(name)} />}
-      {view === "notebook" && <NotebookPage items={items} onOpenAt={openDoc} />}
-      {view === "bookmarks" && <BookmarksPage items={items} onOpenAt={openDoc} />}
+      {view === "library" && <Library {...pageProps} grid={prefs.libraryView === "grid"} onGridChange={(g) => changePrefs({ ...prefs, libraryView: g ? "grid" : "list" })} onRenameShelf={(from, to) => editShelf(from, to)} onDeleteShelf={(name) => editShelf(name)} />}
+      {view === "notebook" && <NotebookPage items={items} grid={prefs.notebookView === "grid"} onGridChange={(g) => changePrefs({ ...prefs, notebookView: g ? "grid" : "list" })} onOpenAt={openDoc} />}
+      {view === "bookmarks" && <BookmarksPage items={items} grid={prefs.bookmarksView === "grid"} onGridChange={(g) => changePrefs({ ...prefs, bookmarksView: g ? "grid" : "list" })} onOpenAt={openDoc} />}
       {view === "stats" && <StatsPage items={items} docId={statsDocId} dailyGoal={prefs.dailyGoal} onDocChange={setStatsDocId} onOpen={(item) => openDoc(item)} />}
       {view === "search" && <SearchPage items={items} indexing={indexing} query={query} onQueryChange={setQuery} onOpenAt={openDoc} />}
       {view === "sync" && <SyncPage onChanged={imported} />}

@@ -36,13 +36,15 @@ export interface ReadingPrefs {
   accent: Accent;
   uiScale: UiScale;
   libraryView: "list" | "grid";
+  notebookView: "list" | "grid";
+  bookmarksView: "list" | "grid";
 }
 
 const DEFAULTS: ReadingPrefs = {
   fontSize: 100, lineSpacing: "normal", theme: "light", appTheme: "light", layout: "continuous",
   fontFamily: "serif", textAlign: "book", margins: "normal", comicZoom: "fit", rtl: false,
   keepAwake: false, tapTurn: false, pinBars: false, idleMinutes: 10, dailyGoal: 0,
-  accent: "purple", uiScale: "normal", libraryView: "list",
+  accent: "purple", uiScale: "normal", libraryView: "list", notebookView: "list", bookmarksView: "list",
 };
 
 export const FONT_STACKS: Record<FontFamily, string> = {

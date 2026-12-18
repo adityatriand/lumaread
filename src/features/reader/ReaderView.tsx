@@ -3,7 +3,7 @@ import { Toast, type ToastKind } from "../../components/Toast";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../../components/ConfirmDialog";
 import type { Anchor } from "../../lib/anchor";
-import { deleteAnnotation, deleteBookmark, listAnnotations, listBookmarks, saveAnnotation, saveBookmark, type Annotation, type Bookmark, type HighlightColor } from "../../lib/db";
+import { isComic, deleteAnnotation, deleteBookmark, listAnnotations, listBookmarks, saveAnnotation, saveBookmark, type Annotation, type Bookmark, type HighlightColor } from "../../lib/db";
 import { LookupPanel } from "../lookup/LookupPanel";
 import { ShareQuoteDialog } from "../share/ShareQuoteDialog";
 import { ReadAloudBar } from "../readaloud/ReadAloudBar";
@@ -15,23 +15,34 @@ import { AnnotationEditor } from "../notebook/AnnotationEditor";
 import { citation } from "../notebook/citation";
 import { BookmarkMenu } from "./BookmarkMenu";
 import { FindBar } from "./FindBar";
+import { ComicReader } from "./ComicReader";
 import { EpubReader } from "./EpubReader";
 import { PdfReader } from "./PdfReader";
 import { SelectionToolbar } from "./SelectionToolbar";
 import type { ReaderProps, TextBridge, TextSelection } from "./types";
 
 // One count per page. A phone scroll fires a new EPUB location on almost every line, so the raw
-// location would record hundreds of pages and the pages-per-hour pace would be nonsense.
-function readingPageKey(anchor: Anchor, label: string): string {
-  if (anchor.kind === "pdf") return `pdf:${anchor.page}`;
-  const page = /Page (\d+) \/ \d+/.exec(label);
-  if (page) return `epub:${page[1]}`;
-  return `part:${label}`;
+// location would record hundreds of pages and the pages-per-hour pace would be nonsense. A comic in Side shows two
+// pages ("Page 3–4 / 40") and both count; an EPUB whose page numbers are still being worked out reports only its
+// chapter, and counts nothing until they are ready (otherwise its landing page counted twice).
+function readingPageKeys(anchor: Anchor, label: string): string[] {
+  if (anchor.kind === "pdf") return [`pdf:${anchor.page}`];
+  const page = /Page (\d+)(?:–(\d+))? \/ \d+/.exec(label);
+  if (!page) return [];
+  const from = Number(page[1]);
+  return Array.from({ length: Number(page[2] ?? from) - from + 1 }, (_, i) => `epub:${from + i}`);
 }
 
-type Props = Omit<ReaderProps, "annotations" | "onSelect" | "onAnnotationClick" | "tools" | "goTo" | "textRef">;
+type Props = Omit<ReaderProps, "annotations" | "onSelect" | "onAnnotationClick" | "tools" | "goTo" | "textRef"> & {
+  next?: { title: string; open: () => void }; // the next book of this one's series, offered near the end
+};
+
+// Near the end of a book that has a next one in its series, offer to open it
+const NEXT_AT = 0.97;
 
 export function ReaderView(props: Props) {
+  const [nearEnd, setNearEnd] = useState(false);
+  const [nextDismissed, setNextDismissed] = useState(false);
   const { doc } = props;
   const session = useReadingSession(doc.id, props.prefs.idleMinutes);
   // Settings → Reader: keep the screen awake while this book is open
@@ -135,7 +146,7 @@ export function ReaderView(props: Props) {
     setSelection(null);
   }
 
-  const Reader = doc.format === "pdf" ? PdfReader : EpubReader;
+  const Reader = doc.format === "pdf" ? PdfReader : isComic(doc) ? ComicReader : EpubReader;
   const marked = !!here && bookmarks.some((b) => b.label === here.label);
 
   return (
@@ -161,7 +172,8 @@ export function ReaderView(props: Props) {
           </>
         }
         onLocation={(anchor, percent, label) => {
-          session.location(readingPageKey(anchor, label), percent);
+          for (const key of readingPageKeys(anchor, label)) session.location(key, percent);
+          if (percent >= NEXT_AT) setNearEnd(true);
           setHere({ anchor, label });
           props.onLocation(anchor, percent, label);
         }}
@@ -201,6 +213,11 @@ export function ReaderView(props: Props) {
       <ReadingTimer docId={doc.id} session={session} />
       <ReadAloudBar player={player} location={here?.label} chapters={doc.format === "epub"} />
       {message && <Toast kind={message.kind}>{message.text}</Toast>}
+      {props.next && nearEnd && !nextDismissed && !message && (
+        <Toast kind="info" onDismiss={() => setNextDismissed(true)} action={<button type="button" onClick={props.next.open}>Read next</button>}>
+          <p>Next in the series: {props.next.title}</p>
+        </Toast>
+      )}
     </>
   );
 }

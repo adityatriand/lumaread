@@ -235,8 +235,9 @@ function drawSeries(ctx: CanvasRenderingContext2D, values: number[], style: Char
       ctx.fill();
     });
   } else {
-    const gap = n > 20 ? 4 : 10;
-    const bw = Math.max(6, (w - gap * (n - 1)) / n);
+    // Bars and gaps shrink with long ranges so the chart always fits its width (a 6px floor overflowed past ~97 bars)
+    const gap = Math.min(n > 20 ? 4 : 10, w / n / 3);
+    const bw = (w - gap * (n - 1)) / n;
     values.forEach((v, i) => {
       if (v <= 0) return;
       const bh = Math.max(10, (v / max) * h);

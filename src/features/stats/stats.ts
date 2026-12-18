@@ -80,7 +80,10 @@ export interface Summary { ms: number; pages: number; sessions: number; daysRead
 export function summarize(sessions: Session[]): Summary {
   const ms = sessions.reduce((a, s) => a + s.activeMs, 0);
   const pages = sessions.reduce((a, s) => a + s.pages, 0);
-  const daysRead = new Set(sessions.map((s) => s.day)).size;
+  // Same bar as a streak day: at least MIN_DAY_MS of reading that day, across sessions
+  const perDay = new Map<string, number>();
+  for (const s of sessions) perDay.set(s.day, (perDay.get(s.day) ?? 0) + s.activeMs);
+  const daysRead = [...perDay.values()].filter((ms) => ms >= MIN_DAY_MS).length;
   // Under 10 minutes the rate is mostly noise
   const pagesPerHour = ms >= 10 * 60_000 ? Math.round(pages / (ms / 3_600_000)) : undefined;
   return { ms, pages, sessions: sessions.length, daysRead, pagesPerHour };
