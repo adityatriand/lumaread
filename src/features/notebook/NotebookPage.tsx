@@ -1,4 +1,5 @@
 import { Download, Plus } from "lucide-react";
+import { ViewToggle } from "../../components/ViewToggle";
 import { Toast, type ToastKind } from "../../components/Toast";
 import { useEffect, useMemo, useState } from "react";
 import type { Anchor } from "../../lib/anchor";
@@ -12,13 +13,13 @@ import { ShareQuoteDialog } from "../share/ShareQuoteDialog";
 import { AnnotationEditor } from "./AnnotationEditor";
 import { toCsv, toMarkdown, type ExportRow } from "./exportNotes";
 
-interface Props { items: LibraryItem[]; onOpenAt: (item: LibraryItem, at?: Anchor) => void }
+interface Props { items: LibraryItem[]; grid?: boolean; onGridChange?: (grid: boolean) => void; onOpenAt: (item: LibraryItem, at?: Anchor) => void }
 
 type Tab = "highlights" | "notes";
 
 const closeMenu = (e: { currentTarget: Element }) => e.currentTarget.closest("details")?.removeAttribute("open");
 
-export function NotebookPage({ items, onOpenAt }: Props) {
+export function NotebookPage({ items, grid = false, onGridChange, onOpenAt }: Props) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [tab, setTab] = useState<Tab>("highlights");
   const [docId, setDocId] = useState("");
@@ -64,6 +65,7 @@ export function NotebookPage({ items, onOpenAt }: Props) {
     <div className="screen">
       <header className="page-header">
         <h1>Highlights &amp; Notes</h1>
+        {onGridChange && <ViewToggle grid={grid} onChange={onGridChange} />}
         <details className="menu export-menu">
           <summary className={`button${inScope.length ? "" : " disabled"}`} aria-disabled={!inScope.length}>
             <Download size={16} aria-hidden="true" /> Export
@@ -99,7 +101,7 @@ export function NotebookPage({ items, onOpenAt }: Props) {
           {tab === "highlights" ? "Select text while reading to highlight it." : "Notes you add to highlights or documents appear here."}
         </p>
       ) : (
-        <ul className="note-list">
+        <ul className={grid ? "note-list grid" : "note-list"}>
           {shown.map((a) => {
             const item = byId.get(a.docId)!;
             return (

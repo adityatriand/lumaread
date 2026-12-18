@@ -177,6 +177,8 @@ export function AppearanceMoreForm({ prefs, onChange }: Pick<Props, "prefs" | "o
       </fieldset>
       <Choice legend="App text size" value={prefs.uiScale} options={[["small", "Small"], ["normal", "Default"], ["large", "Large"]]} onChange={(uiScale) => set({ uiScale })} />
       <Choice legend="Library view" value={prefs.libraryView} options={[["list", "List"], ["grid", "Covers"]]} onChange={(libraryView) => set({ libraryView })} />
+      <Choice legend="Highlights & notes view" value={prefs.notebookView} options={[["list", "List"], ["grid", "Grid"]]} onChange={(notebookView) => set({ notebookView })} />
+      <Choice legend="Bookmarks view" value={prefs.bookmarksView} options={[["list", "List"], ["grid", "Grid"]]} onChange={(bookmarksView) => set({ bookmarksView })} />
     </section>
   );
 }

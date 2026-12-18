@@ -57,6 +57,9 @@ describe("summaries", () => {
   it("totals time, pages and days; rate only once there is enough data", () => {
     expect(summarize([session(0, 5)])).toMatchObject({ ms: 300_000, pages: 5, daysRead: 1, pagesPerHour: undefined });
     expect(summarize([session(0, 30), session(1, 30)]).pagesPerHour).toBe(60);
+    // A day counts as read on the same bar as a streak: a minute in total, whatever the number of sessions
+    expect(summarize([session(0, 0.5)]).daysRead).toBe(0);
+    expect(summarize([session(0, 0.5), session(0, 0.5)]).daysRead).toBe(1);
   });
 
   it("ranks books by time", () => {

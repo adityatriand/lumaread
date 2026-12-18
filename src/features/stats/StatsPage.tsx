@@ -9,6 +9,8 @@ import { Select } from "../../components/Select";
 import { ShareImageDialog } from "../share/ShareImageDialog";
 import { achievementCaption, renderAchievement, type Achievement, type StatVariant } from "./achievementCard";
 import { BarList, DataTable } from "./charts";
+import { periodLabel as recapLabel, recapOf, recapPeriods } from "./recap";
+import { recapCaption, renderRecap } from "./recapCard";
 import { byDay, dayKey, daysBetween, estimateRemainingMs, formatDuration, lastDays, streaks, summarize, timeByBook } from "./stats";
 
 interface Props { items: LibraryItem[]; docId: string; dailyGoal?: number; onDocChange: (id: string) => void; onOpen: (item: LibraryItem) => void }
@@ -46,6 +48,51 @@ function GoalCard({ sessions, goalMinutes }: { sessions: Session[]; goalMinutes:
         <span style={{ width: `${pct}%` }} />
       </span>
       {pct >= 100 && <span className="small goal-done">Goal reached today.</span>}
+    </section>
+  );
+}
+
+// A month or a year at a glance — time, books finished, pages, days, streak, most read — and a card to share it
+function RecapSection({ sessions, items }: { sessions: Session[]; items: LibraryItem[] }) {
+  const [kind, setKind] = useState<"month" | "year">("month");
+  const [pick, setPick] = useState<string>();
+  const [sharing, setSharing] = useState(false);
+  const periods = useMemo(() => recapPeriods(sessions, kind), [sessions, kind]);
+  const period = pick && periods.includes(pick) ? pick : periods[0];
+  const recap = useMemo(() => (period ? recapOf(sessions, period) : undefined), [sessions, period]);
+  if (!recap) return null;
+  const title = (id?: string) => items.find((i) => i.doc.id === id)?.doc.title;
+  const finished = recap.finished.map(title).filter(Boolean);
+
+  return (
+    <section className="card recap-card">
+      <div className="recap-head">
+        <h2>Recap</h2>
+        <div className="segmented" role="radiogroup" aria-label="Recap period">
+          <button role="radio" aria-checked={kind === "month"} aria-pressed={kind === "month"} onClick={() => setKind("month")}>Month</button>
+          <button role="radio" aria-checked={kind === "year"} aria-pressed={kind === "year"} onClick={() => setKind("year")}>Year</button>
+        </div>
+        <Select label={kind === "month" ? "Month" : "Year"} value={period} options={periods.map((p) => ({ value: p, label: recapLabel(p) }))} onChange={setPick} />
+        <button className="button" onClick={() => setSharing(true)} disabled={!recap.ms}><Share2 size={16} /> Share recap</button>
+      </div>
+      <div className="stat-tiles">
+        <div className="stat"><span className="muted small">Reading</span><strong>{formatDuration(recap.ms)}</strong></div>
+        <div className="stat"><span className="muted small">Books finished</span><strong>{recap.finished.length}</strong><span className="muted small">{recap.books} opened</span></div>
+        <div className="stat"><span className="muted small">Pages</span><strong>{recap.pages.toLocaleString()}</strong></div>
+        <div className="stat"><span className="muted small">Days read</span><strong>{recap.daysRead}</strong><span className="muted small">Longest streak {recap.longestStreak}</span></div>
+      </div>
+      {finished.length > 0 && <p className="small"><strong>Finished:</strong> {finished.join(", ")}</p>}
+      {recap.top && title(recap.top.docId) && <p className="small muted">Most read: {title(recap.top.docId)} · {formatDuration(recap.top.ms)}</p>}
+      {sharing && (
+        <ShareImageDialog
+          heading="Share recap"
+          alt={`Reading recap: ${recapCaption(recap)}`}
+          caption={recapCaption(recap)}
+          fileBase={`lumaread-recap-${recap.period}`}
+          render={(format, theme) => renderRecap(recap, title(recap.top?.docId), format, theme)}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </section>
   );
 }
@@ -117,6 +164,7 @@ export function StatsPage({ items, docId, dailyGoal = 0, onDocChange, onOpen }: 
       </header>
 
       {dailyGoal > 0 && <GoalCard sessions={sessions} goalMinutes={dailyGoal} />}
+      <RecapSection sessions={sessions} items={items} />
 
       <div className="filter-row">
         <Select

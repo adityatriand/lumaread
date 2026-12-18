@@ -7,7 +7,8 @@ import { containsPoint, mergeRects, normalizeRects } from "../../lib/rects";
 import { paintOcrLayer } from "../ocr/ocrLayer";
 import { findAllRanges, findRange } from "../readaloud/findText";
 import { ocrText } from "../ocr/ocr";
-import { useOcr, type OcrStatus } from "../ocr/useOcr";
+import { OcrStatusBar } from "../ocr/OcrStatusBar";
+import { useOcr } from "../ocr/useOcr";
 import { Select } from "../../components/Select";
 import { effectiveLayout, type Layout } from "../settings/prefs";
 import { pageOverlay } from "./pageOverlay";
@@ -341,34 +342,5 @@ export function PdfReader({ doc, bytes, initial, goTo, prefs, annotations, tools
         </div>
       )}
     </ReaderChrome>
-  );
-}
-
-// Scanned books always show where text recognition stands, so a page that isn't selectable yet isn't a mystery
-function OcrStatusBar({ status, onRecognizeAll }: { status: OcrStatus; onRecognizeAll: () => void }) {
-  const { recognized, total, busyPage, wholeBook, failed } = status;
-  const done = total > 0 && recognized >= total;
-  const working = busyPage !== undefined;
-  const text = failed
-    ? "Text recognition failed on a page."
-    : done
-      ? "All pages recognized — the whole book is searchable."
-      : working
-        ? wholeBook
-          ? `Recognizing all pages… ${recognized} of ${total}`
-          : `Recognizing text on page ${busyPage}…`
-        : `Scanned book · text recognized on ${recognized} of ${total} pages`;
-
-  return (
-    <div className={`ocr-status${working ? " working" : ""}`} role="status">
-      {working && <span className="spinner" aria-hidden="true" />}
-      <span className="ocr-text">{text}</span>
-      {!done && !wholeBook && (
-        <button className="link" onClick={onRecognizeAll}>{failed ? "Retry" : "Recognize all pages"}</button>
-      )}
-      {total > 0 && (
-        <span className="ocr-progress" aria-hidden="true"><span style={{ width: `${(recognized / total) * 100}%` }} /></span>
-      )}
-    </div>
   );
 }

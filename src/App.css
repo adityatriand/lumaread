@@ -175,6 +175,7 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 /* not ".page": pdf.js uses that class for its page boxes */
 .screen { max-width: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page-header > .segmented { margin-left: auto; } /* the view toggle sits on the right, beside the page's own button */
 .page-header p { margin-top: 2px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
 .download-form { display: flex; align-items: end; gap: 12px; }
@@ -200,6 +201,10 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 :root[data-theme="dark"] .source-mark-archive { background: #334155; }
 .option-list { display: grid; gap: 16px; }
 .goal-card { display: grid; gap: 10px; }
+.recap-card { display: grid; gap: 12px; }
+.recap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.recap-head h2 { margin: 0 auto 0 0; }
+.recap-card p { margin: 0; }
 .goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .goal-card .progress { height: 8px; }
 .goal-done { color: var(--success); font-weight: 600; }
@@ -244,6 +249,24 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .doc-list.card { padding: 4px 8px; }
 .doc-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); }
 .doc-row:last-child { border-bottom: 0; }
+/* Series: one row (or stack card) per series, opening to its issues in order */
+.series-row { border-bottom: 1px solid var(--border); list-style: none; }
+.series-row:last-child { border-bottom: 0; }
+.series-row summary { list-style: none; cursor: pointer; }
+.series-row summary::-webkit-details-marker { display: none; }
+.series-row summary::after { content: "›"; font-size: 1.4rem; color: var(--muted); padding: 0 10px; transition: transform 0.15s; }
+.series-row details[open] > summary::after { transform: rotate(90deg); }
+.series-cover .cover { box-shadow: 4px -4px 0 -1px var(--surface-2), 4px -4px 0 0 var(--border), 8px -8px 0 -1px var(--surface-2), 8px -8px 0 0 var(--border); margin: 8px 8px 0 0; }
+.series-items { margin: 0 0 8px 28px; padding: 0; border-left: 2px solid var(--border); }
+.series-items .doc-row { padding-left: 8px; }
+.doc-list.grid .series-row { border-bottom: 0; }
+.doc-list.grid .series-row:has(details[open]) { grid-column: 1 / -1; }
+.doc-list.grid .series-row summary { flex-direction: column; align-items: stretch; gap: 8px; padding: 0; position: relative; }
+.doc-list.grid .series-row summary::after { position: absolute; top: 6px; right: 0; color: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
+.doc-list.grid .series-cover .cover { margin: 8px 8px 0 0; width: calc(100% - 8px); }
+.doc-list.grid .series-items { margin: 12px 0 0; border-left: 0; padding: 0; }
+.doc-list.grid .series-items .doc-row { padding-left: 0; }
+
 /* Library → Covers view (Settings → Appearance) */
 .doc-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; padding: 16px; }
 .doc-list.grid .doc-row { position: relative; flex-direction: column; align-items: stretch; border-bottom: 0; }
@@ -340,9 +363,25 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .pdf-container.layout-horizontal .page { scroll-snap-align: center; scroll-snap-stop: always; }
 /* Not ".epub-view": epub.js gives each chapter wrapper that class, and this padding would squeeze them to 0 width */
 .book-view { height: 100%; max-width: 980px; margin: 0 auto; padding: 24px 24px 0; }
-/* The text column's width and gutters are for reading lines; comic pages use the whole window */
-.book-view.comic { max-width: none; padding-left: 0; padding-right: 0; }
 .reader .book-view :is(.epub-container, .epub-view, iframe) { background: var(--page-bg); }
+
+/* Comics (ComicReader): plain images, each sized in pixels by the reader */
+.comic-view { height: 100%; position: relative; overflow: hidden; background: var(--page-bg); }
+.comic-filters { position: absolute; width: 0; height: 0; }
+.comic-view img { display: block; flex: none; max-width: none; user-select: none; -webkit-user-drag: none; }
+.comic-scroll { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; overscroll-behavior: contain; }
+.comic-swipe { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.comic-swipe::-webkit-scrollbar { display: none; }
+.comic-swipe.rtl { direction: rtl; }
+.comic-slide { flex: 0 0 100%; height: 100%; display: grid; place-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.comic-spread { height: 100%; display: flex; align-items: center; justify-content: center; }
+.comic-spread.rtl { flex-direction: row-reverse; } /* right to left: the first page of a pair sits on the right */
+/* Page colour, as for PDF canvases: sepia turns white paper into the page colour, dark inverts with hue kept.
+   Sepia is a filter on the image itself (ComicReader's #comic-sepia), not mix-blend-mode: blending depends on what
+   the browser paints behind the image, and a scroller with lazily loaded images left Scroll white in WebKit. */
+.comic-scroll, .comic-swipe, .comic-spread { background: var(--page-bg); }
+.reader.theme-sepia .comic-view img { filter: url(#comic-sepia); }
+.reader.theme-dark .comic-view img { filter: invert(0.9) hue-rotate(180deg); }
 .popover { position: absolute; right: 12px; top: calc(100% + 4px); z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px rgb(20 20 50 / 0.15); padding: 16px; width: min(340px, calc(100% - 24px)); }
 .popover .segmented.wide { width: 100%; }
 .popover .segmented.wide > * { flex: 1; justify-content: center; }
@@ -478,6 +517,13 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .note-quote { font-family: "Source Serif 4 Variable", "Noto Serif", serif; }
 .note-text { white-space: pre-wrap; }
 .note-card .link { margin-top: 10px; }
+/* Grid view (Highlights & Notes, Bookmarks): cards in columns, long quotes clipped, actions along the bottom */
+.note-list.grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.note-list.grid .note-card { flex-direction: column; align-items: stretch; padding: 4px; }
+.note-list.grid .note-open { flex: 1; align-content: start; }
+.note-list.grid :is(.note-quote, .note-text) { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.note-list.grid .note-actions { padding: 0 10px 10px; margin-top: 0; }
+@media (max-width: 640px) { .note-list.grid { grid-template-columns: 1fr; } }
 .fab { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--on-accent); border: 0; display: grid; place-items: center; box-shadow: 0 8px 24px rgb(20 20 50 / 0.25); }
 @media (max-width: 760px) { .fab { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 

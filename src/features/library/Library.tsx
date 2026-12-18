@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { seriesOf } from "../../lib/series";
+import { ViewToggle } from "../../components/ViewToggle";
 import { Select } from "../../components/Select";
 import { isComic, type DocMeta } from "../../lib/db";
-import { DocRow } from "./DocRow";
+import { Cover, DocRow } from "./DocRow";
 import { ManageShelvesDialog } from "./ManageShelvesDialog";
 import { ImportButton } from "./ImportButton";
 import type { LibraryItem } from "./types";
@@ -19,6 +21,7 @@ interface Props {
   onRenameShelf: (from: string, to: string) => Promise<void>;
   onDeleteShelf: (name: string) => Promise<void>;
   grid?: boolean; // covers in a grid instead of rows
+  onGridChange?: (grid: boolean) => void;
 }
 
 const FORMATS: { label: string; match?: (d: DocMeta) => boolean }[] = [
@@ -35,6 +38,31 @@ interface View { status: Status; sort: Sort; shelf: string }
 
 const statusOf = ({ doc, progress }: LibraryItem): Exclude<Status, "all"> =>
   (progress?.percent ?? 0) >= 0.99 ? "finished" : progress || doc.openedAt ? "reading" : "unread";
+
+// Books of one series collect into a single entry, in issue order, where it would first appear in the list. Only a
+// series with two or more books shown forms a group; on its own a book stays a plain row.
+type Entry = { item: LibraryItem } | { key: string; name: string; items: LibraryItem[] };
+function withSeries(list: LibraryItem[]): Entry[] {
+  const groups = new Map<string, { name: string; items: { item: LibraryItem; number: number }[] }>();
+  for (const item of list) {
+    const s = seriesOf(item.doc.title);
+    if (!s) continue;
+    const g = groups.get(s.key) ?? groups.set(s.key, { name: s.name, items: [] }).get(s.key)!;
+    g.items.push({ item, number: s.number });
+  }
+  const placed = new Set<string>();
+  const out: Entry[] = [];
+  for (const item of list) {
+    const key = seriesOf(item.doc.title)?.key;
+    const group = key ? groups.get(key) : undefined;
+    if (!key || !group || group.items.length < 2) out.push({ item });
+    else if (!placed.has(key)) {
+      placed.add(key);
+      out.push({ key, name: group.name, items: [...group.items].sort((a, b) => a.number - b.number).map((g) => g.item) });
+    }
+  }
+  return out;
+}
 
 const byText = (a = "", b = "") => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0); // missing values last
 const SORTS: Record<Sort, (a: LibraryItem, b: LibraryItem) => number> = {
@@ -55,7 +83,7 @@ function loadView(): View {
   }
 }
 
-export function Library({ items, onOpen, onRemove, onImported, onStats, onSummary, onEdit, onReset, onShelves, onRenameShelf, onDeleteShelf, grid = false }: Props) {
+export function Library({ items, onOpen, onRemove, onImported, onStats, onSummary, onEdit, onReset, onShelves, onRenameShelf, onDeleteShelf, grid = false, onGridChange }: Props) {
   const [tab, setTab] = useState(0);
   const [view, setView] = useState(loadView);
   const [managing, setManaging] = useState(false);
@@ -85,6 +113,7 @@ export function Library({ items, onOpen, onRemove, onImported, onStats, onSummar
     <div className="screen">
       <header className="page-header">
         <h1>Library</h1>
+        {onGridChange && <ViewToggle grid={grid} onChange={onGridChange} />}
         <ImportButton onImported={onImported} />
       </header>
 
@@ -150,9 +179,29 @@ export function Library({ items, onOpen, onRemove, onImported, onStats, onSummar
         <p className="empty muted">{items.length ? "No books match these filters." : "Your library is empty. Import an EPUB, PDF, comic (CBZ) or text file to start reading. Files stay on this device."}</p>
       ) : (
         <ul className={grid ? "doc-list card grid" : "doc-list card"}>
-          {shown.map((item) => (
-            <DocRow key={item.doc.id} item={item} grid={grid} onOpen={() => onOpen(item)} onRemove={() => onRemove(item)} onStats={() => onStats(item)} onSummary={() => onSummary(item)} onEdit={() => onEdit(item)} onReset={() => onReset(item)} onShelves={() => onShelves(item)} />
-          ))}
+          {withSeries(shown).map((entry) => {
+            const row = (item: LibraryItem) => (
+              <DocRow key={item.doc.id} item={item} grid={grid} onOpen={() => onOpen(item)} onRemove={() => onRemove(item)} onStats={() => onStats(item)} onSummary={() => onSummary(item)} onEdit={() => onEdit(item)} onReset={() => onReset(item)} onShelves={() => onShelves(item)} />
+            );
+            if ("item" in entry) return row(entry.item);
+            const read = entry.items.filter((i) => statusOf(i) === "finished").length;
+            // The cover of the issue to read next: the first one not finished
+            const lead = entry.items.find((i) => statusOf(i) !== "finished") ?? entry.items[0];
+            return (
+              <li key={entry.key} className="series-row">
+                <details>
+                  <summary className="doc-open">
+                    <span className="series-cover"><Cover item={lead} large={grid} /></span>
+                    <span className="doc-text">
+                      <span className="doc-title">{entry.name}</span>
+                      <span className="muted small">{entry.items.length} in series · {read} read</span>
+                    </span>
+                  </summary>
+                  <ul className={grid ? "doc-list grid series-items" : "doc-list series-items"}>{entry.items.map(row)}</ul>
+                </details>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ViewToggle } from "../../components/ViewToggle";
 import { Toast, type ToastKind } from "../../components/Toast";
 import { confirmDanger } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
@@ -8,9 +9,9 @@ import { timeAgo } from "../../lib/format";
 import type { LibraryItem } from "../library/types";
 import { byPlace } from "../reader/BookmarkMenu";
 
-interface Props { items: LibraryItem[]; onOpenAt: (item: LibraryItem, at?: Anchor) => void }
+interface Props { items: LibraryItem[]; grid?: boolean; onGridChange?: (grid: boolean) => void; onOpenAt: (item: LibraryItem, at?: Anchor) => void }
 
-export function BookmarksPage({ items, onOpenAt }: Props) {
+export function BookmarksPage({ items, grid = false, onGridChange, onOpenAt }: Props) {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [docId, setDocId] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string }>();
@@ -49,6 +50,7 @@ export function BookmarksPage({ items, onOpenAt }: Props) {
     <div className="screen">
       <header className="page-header">
         <h1>Bookmarks</h1>
+        {onGridChange && <ViewToggle grid={grid} onChange={onGridChange} />}
       </header>
 
       <div className="toolbar-row">
@@ -64,7 +66,7 @@ export function BookmarksPage({ items, onOpenAt }: Props) {
       {shown.length === 0 ? (
         <p className="empty muted">Tap the bookmark icon while reading to name and save a place.</p>
       ) : (
-        <ul className="note-list">
+        <ul className={grid ? "note-list grid" : "note-list"}>
           {shown.map((b) => {
             const item = byId.get(b.docId)!;
             return (

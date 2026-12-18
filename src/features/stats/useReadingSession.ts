@@ -26,21 +26,33 @@ export function useReadingSession(docId: string, idleMinutes = IDLE_MINUTES): Re
   idleMs.current = idleMinutes * 60_000;
   const session = useRef<Session>(null);
   const seen = useRef(new Set<string>());
+  const carried = useRef(0); // time already filed under earlier days while this book stayed open (past midnight)
   const lastActive = useRef(0);
   const paused = useRef(false);
   const active = () => !paused.current && document.visibilityState === "visible" && Date.now() - lastActive.current < idleMs.current;
 
   useEffect(() => {
     const start = Date.now();
-    session.current = { id: crypto.randomUUID(), docId, day: dayKey(start), startedAt: start, endedAt: start, activeMs: 0, pages: 0, startPercent: -1, endPercent: 0 };
+    const fresh = (t: number, percent: number): Session =>
+      ({ id: crypto.randomUUID(), docId, day: dayKey(t), startedAt: t, endedAt: t, activeMs: 0, pages: 0, startPercent: percent, endPercent: Math.max(percent, 0) });
+    session.current = fresh(start, -1);
     seen.current = new Set();
+    carried.current = 0;
     lastActive.current = start;
     let lastTick = start;
 
     const mark = () => (lastActive.current = Date.now());
     const tick = () => {
       const now = Date.now();
-      const s = session.current!;
+      let s = session.current!;
+      if (active() && dayKey(now) !== s.day) {
+        // A book left open past midnight: close the day's session and carry on in a new one for today, so reading
+        // after midnight counts towards today's goal, streak and chart instead of yesterday's
+        if (s.activeMs >= MIN_SESSION_MS) saveSession({ ...s, startPercent: s.startPercent < 0 ? s.endPercent : s.startPercent }).catch(() => undefined);
+        carried.current += s.activeMs;
+        s = session.current = fresh(now, s.endPercent);
+        seen.current = new Set();
+      }
       if (active()) {
         // Capped so a suspended laptop or throttled timer can't credit the gap
         s.activeMs += Math.min(now - lastTick, MAX_GAP_MS);
@@ -93,7 +105,7 @@ export function useReadingSession(docId: string, idleMinutes = IDLE_MINUTES): Re
       snapshot() {
         const s = session.current;
         const state: SessionState = paused.current ? "paused" : active() ? "reading" : "idle";
-        return { id: s?.id ?? "", activeMs: s?.activeMs ?? 0, state };
+        return { id: s?.id ?? "", activeMs: carried.current + (s?.activeMs ?? 0), state }; // the timer runs on across midnight
       },
       touch() {
         lastActive.current = Date.now();

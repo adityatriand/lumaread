@@ -49,6 +49,25 @@ export async function recognizeCanvas(canvas: HTMLCanvasElement): Promise<OcrWor
   return toOcrWords(lines, canvas.width, canvas.height);
 }
 
+// A comic page (an image) — recognised no larger than a PDF page, and saved where search, find and read aloud look.
+// Units are page indexes, like the comic's sections, so a search hit opens that page.
+export async function recognizeImage(docId: string, unit: number, url: string): Promise<OcrWord[]> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const scale = Math.min(1, RENDER_PX / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const words = await recognizeCanvas(canvas);
+  canvas.width = canvas.height = 0;
+  await saveOcrPage({ docId, page: unit, words });
+  const href = `c${String(unit + 1).padStart(4, "0")}.xhtml`;
+  await saveTexts([{ docId, unit, label: `Page ${unit + 1}`, href, text: ocrText(words), source: "ocr" }]);
+  return words;
+}
+
 export async function recognizePage(docId: string, page: PDFPageProxy): Promise<OcrPage> {
   const base = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({ scale: RENDER_PX / Math.max(base.width, base.height) });
