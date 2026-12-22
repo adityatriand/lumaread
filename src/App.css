@@ -285,6 +285,7 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
 .doc-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; width: 150px; }
 .doc-progress { display: flex; align-items: center; gap: 8px; width: 100%; }
 .doc-progress .progress { flex: 1; }
+.doc-progress > .muted { flex: none; white-space: nowrap; }
 
 .menu { position: relative; }
 .menu summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); }
@@ -723,6 +724,7 @@ button:disabled, .button.disabled { opacity: 0.45; cursor: default; }
   .import-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .doc-status { width: 72px; }
   .doc-status > .muted { display: none; }
+  .doc-progress .progress { min-width: 0; }
   .book-view { padding: 12px 8px 0; }
   .desktop-only { display: none; }
   .phone-only { display: block; margin-bottom: 12px; }
