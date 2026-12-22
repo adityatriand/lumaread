@@ -1,6 +1,6 @@
 [package]
 name = "lumaread"
-version = "1.1.17"
+version = "1.1.18"
 description = "LumaRead — personal reading library"
 authors = ["Aditya Ananda"]
 edition = "2024"
