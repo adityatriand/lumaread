@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import "pdfjs-dist/legacy/web/pdf_viewer.css";
+import "pdfjs-dist/web/pdf_viewer.css";
 import { pdfAnchor, pdfPage, quoteIn, type RangeAnchor } from "../../lib/anchor";
 import type { Annotation } from "../../lib/db";
-import { openPdf } from "../../lib/pdf";
+import { legacyPdfjs, openPdf } from "../../lib/pdf";
 import { containsPoint, mergeRects, normalizeRects } from "../../lib/rects";
 import { paintOcrLayer } from "../ocr/ocrLayer";
 import { findAllRanges, findRange } from "../readaloud/findText";
@@ -16,7 +16,7 @@ import { revealMark } from "./revealMark";
 import { ReaderChrome } from "./ReaderChrome";
 import type { ReaderProps } from "./types";
 
-type Viewer = import("pdfjs-dist/legacy/web/pdf_viewer.mjs").PDFViewer;
+type Viewer = import("pdfjs-dist/web/pdf_viewer.mjs").PDFViewer;
 
 const ZOOMS = [
   ["page-width", "Fit width"],
@@ -87,7 +87,7 @@ function paintFound(viewer: Viewer, page: number, texts: string[] | undefined) {
   }
 }
 
-type ViewerModule = typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
+type ViewerModule = typeof import("pdfjs-dist/web/pdf_viewer.mjs");
 
 // Side by side uses "even" spreads: page 1 (the cover) alone, then 2|3, 4|5 like a printed book
 function applyLayout(viewer: Viewer, { ScrollMode, SpreadMode }: ViewerModule, layout: Layout) {
@@ -144,7 +144,7 @@ export function PdfReader({ doc, bytes, initial, goTo, prefs, annotations, tools
 
     (async () => {
       // Dynamic so it evaluates after lib/pdf has set globalThis.pdfjsLib
-      const mod = await import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
+      const mod: ViewerModule = await (legacyPdfjs ? import("pdfjs-dist/legacy/web/pdf_viewer.mjs") : import("pdfjs-dist/web/pdf_viewer.mjs"));
       const { PDFViewer, EventBus, PDFLinkService } = mod;
       viewerModule.current = mod;
       const pdf = await task.promise;

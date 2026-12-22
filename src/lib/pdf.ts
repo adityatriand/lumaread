@@ -1,6 +1,10 @@
-// Legacy build: the modern one needs Promise.try, Map.getOrInsertComputed, Uint8Array.toHex, which older macOS WebKit (min 13.3) lacks
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+// The modern build needs these; older WebKit (macOS 15 Sequoia and below) lacks them, so it gets the legacy build
+export const legacyPdfjs = !("try" in Promise && "getOrInsertComputed" in Map.prototype && "toHex" in Uint8Array.prototype);
+const [pdfjsLib, { default: workerUrl }] = (await Promise.all(
+  legacyPdfjs
+    ? [import("pdfjs-dist/legacy/build/pdf.mjs"), import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")]
+    : [import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")],
+)) as [typeof import("pdfjs-dist"), { default: string }];
 
 // Reads a stream chunk by chunk; standard ReadableStream async iteration, for engines that lack it
 export async function* iterateStream<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
