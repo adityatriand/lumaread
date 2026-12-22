@@ -1,5 +1,6 @@
-import * as pdfjsLib from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// Legacy build: the modern one needs Promise.try, Map.getOrInsertComputed, Uint8Array.toHex, which older macOS WebKit (min 13.3) lacks
+import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 // Reads a stream chunk by chunk; standard ReadableStream async iteration, for engines that lack it
 export async function* iterateStream<T>(stream: ReadableStream<T>): AsyncGenerator<T> {

@@ -102,8 +102,10 @@ export async function importFile(file: File): Promise<DocMeta> {
   let meta: Extracted;
   try {
     meta = await extract(format, buf);
-  } catch {
-    throw new Error(`"${file.name}" could not be opened. It may be damaged or password-protected.`);
+  } catch (e) {
+    if (e instanceof Error && e.name === "PasswordException") throw new Error(`"${file.name}" is password-protected. Remove the password, then import it again.`);
+    console.error("import extract failed", file.name, e);
+    throw new Error(`"${file.name}" could not be opened. It may be damaged.`);
   }
 
   // PDFs: the filename is what the reader chose (embedded PDF titles are often junk like "Microsoft Word - x.docx");
