@@ -24,8 +24,6 @@ Read EPUB and PDF, highlight, take notes, look words up, translate, listen, and 
 
 ## Screenshots
 
-<!-- TODO: add screenshots to docs/screenshots/ -->
-
 | Library | Reader |
 | :-: | :-: |
 | ![Library](docs/screenshots/library.png) | ![Reader](docs/screenshots/reader.png) |
@@ -34,12 +32,12 @@ Read EPUB and PDF, highlight, take notes, look words up, translate, listen, and 
 
 ## Download
 
-<!-- TODO: publish the installers on GitHub Releases and check these links -->
+Both installers are in the [LumaRead Google Drive folder](https://drive.google.com/drive/folders/1sYUxeuj1pVH2Rvw8orpCgWPr2AsCt_gt).
 
 | Platform | Download | Requires |
 | :-- | :-- | :-- |
-| macOS (Apple Silicon) | [LumaRead-macos-aarch64.dmg](https://github.com/adityatriand/lumaread/releases/latest) | macOS 13.3 or later |
-| Android (64-bit ARM) | [LumaRead-android-arm64.apk](https://github.com/adityatriand/lumaread/releases/latest) | Android phone with a 64-bit ARM chip (nearly all in use) |
+| macOS (Apple Silicon) | [LumaRead-macos-aarch64.dmg](https://drive.google.com/drive/folders/1sYUxeuj1pVH2Rvw8orpCgWPr2AsCt_gt) | macOS 13.3 or later |
+| Android (64-bit ARM) | [LumaRead-android-arm64.apk](https://drive.google.com/drive/folders/1sYUxeuj1pVH2Rvw8orpCgWPr2AsCt_gt) | Android phone with a 64-bit ARM chip (nearly all in use) |
 
 - **macOS:** the app is not notarized, so the first launch shows "unidentified developer". Right-click the app, choose **Open**, and confirm once.
 - **Android:** allow installing apps from your browser or file manager when asked, then open the APK.
