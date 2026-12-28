@@ -235,7 +235,7 @@ LumaRead stands on these open projects (also listed in the app under Settings �
 
 ## License
 
-No license has been chosen yet, so all rights are reserved until a `LICENSE` file is added. The third-party components above keep their own licences.
+[MIT](LICENSE) © 2026 Aditya Tri Ananda. Contributions are accepted under the same license. The third-party components above keep their own licences.
 
 <div align="center">
 <sub>© 2026 Aditya Tri Ananda</sub>
